@@ -3,8 +3,8 @@
 
 # Yakiguri
 
-An experimental, purposefully stripped-down take on the command-line client of [Kuri](https://github.com/Haruno19/kuri), written in Rust.
+Yakiguri is a **[Kuri](https://github.com/Haruno19/kuri)-flavored** LLM harness, written in Rust, designed for compatibility.  
 
-Yakiguri is **not** a port of Kuri, and shouldn't be considered an equivalent of it. Kuri's main aim is to be specific to the Mac: built on its frameworks, sandboxed with Apple's Containerization, shaped by its conventions. None of that can come along here. Yakiguri is a different, Kuri-flavoured project with different aims: a small LLM harness meant to be universally compatible, starting with local models on Linux. It borrows Kuri's design and leaves most of its features behind. For the real thing, see [Kuri](https://github.com/Haruno19/kuri).
+A key strength of [Kuri](https://github.com/Haruno19/kuri) is its rooted integration with macOS: it's built on its frameworks, sandboxed with Apple's Containerization and shaped by its conventions. Yakiguri is a completely parallel thread, which aims at bringing onto different systems an even more stripped down experience that still feels like Kuri's **CLI client**: a small but funtional LLM harness, meant to be universally compatible, built around the same essential architecture design. 
 
-The command is still `kuri`: one program holding the engine and the command-line client, with the model's shell running in a Docker container built from this repo's image.
+For the real thing, see [Kuri](https://github.com/Haruno19/kuri).
