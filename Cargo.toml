@@ -1,0 +1,24 @@
+[package]
+name = "kuri"
+version = "0.1.0"
+edition = "2024"
+description = "Yakiguri: an experimental, stripped-down, Kuri-flavoured LLM harness for the terminal"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+# The async runtime: the engine's tasks, child processes (docker), timers, signals.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "fs", "signal"] }
+# Cancelling a turn: Stop cancels the token, and the turn's future is dropped at its next await.
+tokio-util = "0.7"
+# Items, config and wire formats are JSON.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# HTTP to providers. The system's OpenSSL for TLS, rather than a bundled TLS stack.
+reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
+# SQLite with FTS5, bundled so full-text search doesn't depend on how the system's library was built.
+rusqlite = { version = "0.43", features = ["bundled"] }
+# Ids for conversations, turns, items and memories.
+uuid = { version = "1", features = ["v4"] }
+# The C library: the terminal (termios), signals, posix_spawn for /shell, strftime for the date, fnmatch for policy globs.
+libc = "0.2"
