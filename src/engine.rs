@@ -449,11 +449,10 @@ impl Engine {
         let mut choices = vec![choice(&turn.model, provider.clone())];
         for fallback in config.model_config(&turn.model).map(|m| m.fallbacks.clone()).unwrap_or_default() {
             // A fallback whose provider isn't configured can't help; skip it.
-            if fallback != turn.model {
-                if let Ok(provider) = self.provider(&fallback) {
+            if fallback != turn.model
+                && let Ok(provider) = self.provider(&fallback) {
                     choices.push(choice(&fallback, provider));
                 }
-            }
         }
         let mut limits = self.lock().limits;
         limits.compaction_threshold = config.compaction_threshold();
@@ -529,11 +528,10 @@ impl Engine {
     /// Summaries come from the utility model when one is set, otherwise
     /// from the conversation's own model.
     fn compactor(&self, model: &ModelRef, provider: Provider) -> Compactor {
-        if let Some(utility) = self.config().utility_model {
-            if let Ok(provider) = self.provider(&utility) {
+        if let Some(utility) = self.config().utility_model
+            && let Ok(provider) = self.provider(&utility) {
                 return Compactor { provider, model: utility.model };
             }
-        }
         Compactor { provider, model: model.model.clone() }
     }
 

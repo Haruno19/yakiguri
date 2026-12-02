@@ -121,8 +121,8 @@ impl TurnRunner {
             if let Some(window) = self.choices[active].context_window {
                 let over = compactor::request_tokens(&request) as f64 > window as f64 * self.limits.compaction_threshold;
                 let budget = (window as f64 * self.limits.compaction_keep_share()) as usize;
-                if over && !compaction_failed {
-                    if let Some(cut) = compactor::cut(&items, budget) {
+                if over && !compaction_failed
+                    && let Some(cut) = compactor::cut(&items, budget) {
                         let _compacting = Compacting::start(&self.engine, self.conversation_id);
                         let compacted = self
                             .compactor
@@ -138,7 +138,6 @@ impl TurnRunner {
                             Err(_) => compaction_failed = true,
                         }
                     }
-                }
             }
 
             let (calls, stop) = loop {

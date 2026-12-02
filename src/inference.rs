@@ -126,11 +126,10 @@ impl SseParser {
 
     /// Flushes an event left unterminated when the stream ends.
     pub fn finish(&mut self) -> Option<SseEvent> {
-        if !self.line.is_empty() {
-            if let Some(event) = self.feed(b'\n') {
+        if !self.line.is_empty()
+            && let Some(event) = self.feed(b'\n') {
                 return Some(event);
             }
-        }
         self.process("")
     }
 

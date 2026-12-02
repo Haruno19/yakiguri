@@ -3,7 +3,7 @@
 
 use kuri::events::Emitter;
 use kuri::sandbox::{Mount, Sandbox, SandboxStatus, Settings};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use uuid::Uuid;
@@ -29,7 +29,7 @@ fn folder() -> PathBuf {
     path
 }
 
-fn mount(path: &PathBuf, read_only: bool) -> Vec<Mount> {
+fn mount(path: &Path, read_only: bool) -> Vec<Mount> {
     vec![Mount { host_path: path.to_string_lossy().into(), guest_path: "/work".into(), read_only, is_scratch: false }]
 }
 

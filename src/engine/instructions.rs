@@ -68,13 +68,12 @@ fn workspace(mounts: &[Mount], image: &str) -> String {
     if image == DEFAULT_IMAGE {
         intro += &format!(" It has {IMAGE_CONTENTS}; nothing else can be installed.");
     }
-    if let [scratch] = mounts {
-        if scratch.is_scratch {
+    if let [scratch] = mounts
+        && scratch.is_scratch {
             return intro
                 + " /work is a scratch folder for this conversation: the user hasn't attached a folder of theirs. \
                    Files you create there persist, and the user can open them.";
         }
-    }
     let list: Vec<String> = mounts
         .iter()
         .map(|mount| {

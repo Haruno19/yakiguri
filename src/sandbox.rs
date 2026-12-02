@@ -318,11 +318,10 @@ impl Sandbox {
     /// changed) as needed.
     async fn container(self: &Arc<Self>, conversation_id: Uuid, mounts: &[Mount]) -> Result<String> {
         let _starting = self.starting.lock().await;
-        if let Some(running) = self.lock().running.get(&conversation_id) {
-            if running.mounts == mounts {
+        if let Some(running) = self.lock().running.get(&conversation_id)
+            && running.mounts == mounts {
                 return Ok(running.name.clone());
             }
-        }
         self.stop(conversation_id).await;
 
         let name = format!("kuri-{}", &conversation_id.to_string()[..13]);
