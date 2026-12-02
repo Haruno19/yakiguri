@@ -47,10 +47,11 @@ The same as Kuri's:
 cargo build
 cargo test
 # Live tests: real turns against a local model (skipped unless KURI_LIVE_MODEL is set)
-KURI_LIVE_MODEL=local/default KURI_LIVE_BASE_URL=http://localhost:8080/v1 cargo test --test live -- --nocapture
+KURI_LIVE_MODEL=local/default cargo test --test live -- --nocapture --test-threads 1
+# KURI_LIVE_BASE_URL (default http://localhost:11434/v1) and KURI_TEST_IMAGE (default python:3-slim) override the rest
 ```
 
-- Docker tests run only when the daemon answers; they need the current user in the `docker` group.
+- Docker tests (`tests/sandbox.rs`) run only when the daemon answers, and pull `python:3-slim` the first time; they need the current user in the `docker` group.
 - llama.cpp's `llama-server` speaks Open Responses at `/v1/responses` and serves whatever model it loaded, whatever the request's model id.
 - Try `kuri` with its own `KURI_HOME`, so real conversations aren't touched. Interactive behaviour needs a terminal: drive it through a pseudo-terminal (Python's `pty`), sending Return as `\r`.
 - Local models aren't deterministic: tests assert on what the plumbing guarantees and print transcripts for the rest.
