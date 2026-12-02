@@ -4,6 +4,7 @@
 
 pub mod config;
 pub mod core;
+pub mod inference;
 mod json5;
 pub mod store;
 
