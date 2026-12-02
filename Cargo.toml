@@ -19,6 +19,6 @@ reqwest = { version = "0.13", default-features = false, features = ["native-tls"
 # SQLite with FTS5, bundled so full-text search doesn't depend on how the system's library was built.
 rusqlite = { version = "0.43", features = ["bundled"] }
 # Ids for conversations, turns, items and memories.
-uuid = { version = "1", features = ["v4"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 # The C library: the terminal (termios), signals, posix_spawn for /shell, strftime for the date, fnmatch for policy globs.
 libc = "0.2"
