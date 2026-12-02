@@ -96,14 +96,16 @@ Kuri's `Sandbox.swift` contract stays: one container per conversation, started o
 
 ### 1. Engine, sandbox and image
 
+Done, except publishing the image.
+
 1. `core.rs`, `json5.rs`, `config.rs`, with tests (`KuriCoreTests`, `KuriConfigTests`).
 2. `store.rs`, with tests (`KuriStoreTests`): items, retry's removal, search, compaction boundary, memories' atomic batches and limit.
 3. `inference.rs` and `open_responses.rs`, with tests (`KuriInferenceTests`, `UnreachableProviderTests`): SSE edge cases, request encoding, stream decoding, errors.
 4. `tools.rs` and the four built-ins, with tests (`KuriToolsTests`): policies, lenient `clarify` arguments, `memory`, `tasklist`, search excerpts.
 5. `sandbox.rs`: mounts, output buffer, Docker. Unit tests for mounts and the buffer; Docker tests (start, run, timeout kill, Stop, folder change, idle stop) when the daemon answers.
-6. `engine.rs` and `engine/`: the turn loop (rounds, parallel read-only calls, identical-call guard, output cap, queued messages, fallbacks, compaction), broker, continue, retry, compact, context usage. Tests against a stub Open Responses server on a local port, after `KuriAgentTests`.
+6. `engine.rs` and `engine/`: the turn loop (rounds, identical-call guard, output cap, queued messages, fallbacks, compaction), broker, continue, retry, compact, context usage. Tests against a stub Open Responses server on a local port, after `KuriAgentTests`.
 7. A live test against `llama-server`, after Kuri's `LiveTests`.
-8. Publish the image (push `Sandbox/`), then a first `docs/flows.html` with the engine's flows.
+8. Publish the image (push `Sandbox/`).
 
 ### 2. The CLI
 
@@ -114,7 +116,7 @@ Port `CLI/` as it is, same commands, keys, output and hero: `Main.swift`, `Argum
 - The hero's burr is red and orange instead of pale green (`Header` in `Terminal.swift`).
 - `-p` waits for no MCP servers.
 
-Then the CLI flows in `docs/flows.html`.
+Then `docs/flows.html`: Kuri's page with the engine's and the CLI's flows, each step's reference pointing into this code, and a test that they hold.
 
 ### 3. Conversation commands
 
