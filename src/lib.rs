@@ -4,9 +4,13 @@
 
 pub mod config;
 pub mod core;
+pub mod events;
 pub mod inference;
+pub mod interaction;
 mod json5;
+pub mod sandbox;
 pub mod store;
+pub mod tools;
 
 use std::fmt;
 
