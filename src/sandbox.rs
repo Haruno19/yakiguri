@@ -448,7 +448,7 @@ fn docker_error(error: std::io::Error) -> Error {
 
 /// Kills a command's whole process group inside its container.
 async fn kill(container: &str, group_file: &str) {
-    let script = format!("kill -KILL -- -$(cat {group_file}) 2>/dev/null; rm -f {group_file}");
+    let script = format!("kill -KILL -$(cat {group_file}) 2>/dev/null; rm -f {group_file}");
     let _ = docker(["exec", container, "/bin/sh", "-c", &script]).await;
 }
 

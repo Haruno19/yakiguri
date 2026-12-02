@@ -59,7 +59,7 @@ tests/                 integration tests: a stub Open Responses server, Docker, 
 
 **Model discovery.** No background task and no cache: `Engine::models()` asks providers with `discoverModels: true` when called (`kuri models`, `/model`), with a short timeout, and an offline provider contributes nothing.
 
-**Tools.** The built-in set is closed in v1, so `enum Tool { Clarify, TaskList, Memory, ConversationSearch, Shell }` with `spec()`, `default_policy()`, `is_read_only()` and `async run()`. The registry is a snapshot taken when a turn starts: the built-ins, `shell` when the sandbox is ready, and `config.json`'s policies. Policy globs match with `libc::fnmatch`, as Kuri does; an exact name beats a glob, a longer glob a shorter one. MCP would add a variant and make the registry live again.
+**Tools.** The built-in set is closed in v1, so `enum Tool { Clarify, TaskList, Memory, ConversationSearch, Shell }` with `spec()`, `default_policy()`, `is_read_only()` and `async run()`. The registry is a snapshot taken when a turn starts: the built-ins, `shell` when the sandbox is ready, and `config.json`'s policies. Policy globs match with `libc::fnmatch`, as Kuri does; an exact name beats a glob, a longer glob a shorter one. MCP would add a variant and make the registry live again. Calls run one at a time: Kuri runs consecutive read-only calls together, but the read-only built-ins answer at once; MCP's slow ones would bring that back.
 
 **Interaction.** The broker keeps a map of `oneshot` senders by request id. A tool asks and awaits the receiver; the client answers with `Engine::respond`. A guard removes the request and emits `inputResolved` when the wait is dropped by Stop. The turn is marked `awaiting_input` while it waits, as `TurnInteraction` does.
 
@@ -87,7 +87,7 @@ Kuri's `Sandbox.swift` contract stays: one container per conversation, started o
   ```
   `--mount` with a quoted source, since `-v` breaks on paths with colons. `--user` keeps files written into the user's folders theirs; `HOME=/tmp` because an arbitrary uid has no home.
 - **Run.** `docker exec -w /work -e TERM=dumb -e LANG=C.UTF-8 <name> setsid -w /bin/sh -c 'echo $$ > /tmp/.kuri-<n>; exec /bin/sh -lc "$1"' sh <command>`, reading stdout and stderr concurrently into one buffer. The timeout is kept on the host (`tokio::time::timeout`).
-- **Kill.** On a timeout, or when Stop drops the command's future, kill the command's process group: `docker exec <name> /bin/sh -c 'kill -KILL -- -$(cat /tmp/.kuri-<n>)'`. Killing the `docker exec` client alone would leave the command running in the container. If that fails, remove the container.
+- **Kill.** On a timeout, or when Stop drops the command's future, kill the command's process group: `docker exec <name> /bin/sh -c 'kill -KILL -$(cat /tmp/.kuri-<n>)'`. Killing the `docker exec` client alone would leave the command running in the container. (`kill -KILL -<group>`, not `kill --`: Debian's `/bin/sh` is dash, whose `kill` rejects `--`.)
 - **Stop.** `docker rm -f <name>`, for idle stops, folder changes, deletes and shutdown.
 - **Orphans.** No lock, so two engines may run at once. At `Engine::open`, remove only the containers whose `kuri.pid` label names a process that no longer exists.
 - **Default image.** `ghcr.io/haruno19/yakiguri-sandbox:1`, whose contents the instructions describe as Kuri's do.
