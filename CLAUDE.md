@@ -10,7 +10,7 @@ The plan, with every design choice made so far, is [docs/plan.md](docs/plan.md).
 
 1. The engine, the sandbox on Docker, and the sandbox image.
 2. The CLI client, with the same features, UI and UX as Kuri's.
-3. Conversation commands: list, rename, delete.
+3. Conversation commands: `/chat` lists, opens and deletes them.
 
 ## Scope
 

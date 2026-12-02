@@ -41,8 +41,13 @@ const CONTEXT_BAR_CELL: &str = "■";
 /// stacking a word per line.
 const HELP_MINIMUM_ROOM: usize = 20;
 
+/// How many conversations `/chat` lists, most recent first.
+const CHAT_ROWS: usize = 15;
+const CHAT_USAGE: &str = "Usage: /chat [ls], /chat open <id>, /chat delete <id>";
+
 /// Name, arguments, what it does: as `/help` lists them.
-const COMMANDS: [(&str, &str, &str); 9] = [
+const COMMANDS: [(&str, &str, &str); 10] = [
+    ("/chat", "[ls|open|delete <id>]", "list the conversations, or open or delete one"),
     ("/model", "[provider/model]", "show the models, or switch to one"),
     ("/folders", "[add|remove <path>]", "show the attached folders, or change them"),
     ("/context", "", "show what fills the context window"),
@@ -107,6 +112,8 @@ pub struct Session {
     request: Option<InputRequest>,
     answers: HashMap<String, String>,
     question_index: usize,
+    /// The conversation `/chat delete` asks about, until it's answered.
+    deleting: Option<Conversation>,
 }
 
 impl Session {
@@ -148,6 +155,7 @@ impl Session {
             request: None,
             answers: HashMap::new(),
             question_index: 0,
+            deleting: None,
         }
     }
 
@@ -409,6 +417,7 @@ impl Session {
     }
 
     fn end_of_input(&mut self) {
+        self.deleting = None;
         if let Some(asked) = self.request.take() {
             // Quitting declines the question, so the turn can end.
             self.engine.respond(asked.id, declined(&asked.kind, ""));
@@ -436,7 +445,11 @@ impl Session {
             self.done = true;
         } else {
             self.answer.end_line();
-            self.note("Ctrl-D quits.");
+            if self.deleting.take().is_some() {
+                self.note("Kept.");
+            } else {
+                self.note("Ctrl-D quits.");
+            }
             self.show_prompt();
         }
     }
@@ -444,6 +457,17 @@ impl Session {
     async fn handle_line(&mut self, line: &str) {
         if self.request.is_some() {
             self.answer_question(line);
+            return;
+        }
+        if let Some(conversation) = self.deleting.take() {
+            if is_yes(line.trim()) {
+                if let Err(failure) = self.delete(conversation).await {
+                    self.failure(&failure.to_string());
+                }
+            } else {
+                self.note("Kept.");
+            }
+            self.show_prompt();
             return;
         }
         let text = line.trim();
@@ -844,6 +868,7 @@ impl Session {
                 return;
             }
             "/new" => self.new_conversation(),
+            "/chat" => self.chat(argument),
             "/model" => self.model(argument).await,
             "/context" => self.context(),
             "/folders" => self.folders(argument).await,
@@ -880,6 +905,95 @@ impl Session {
                 answer.line(&format!("{}{}", " ".repeat(column), answer.style(line, &[Style::Dim])));
             }
         }
+    }
+
+    /// Lists the conversations, or opens or deletes one, by id prefix as
+    /// `-r` takes them.
+    fn chat(&mut self, argument: Option<&str>) -> Result<(), Failure> {
+        let mut words = argument.unwrap_or("ls").split_whitespace();
+        let action = words.next().unwrap_or("ls");
+        let prefix = words.next().map(str::to_lowercase);
+        if words.next().is_some() {
+            return usage(CHAT_USAGE);
+        }
+        match (action, prefix) {
+            ("ls", None) => self.list_chats(),
+            ("open", Some(prefix)) => {
+                if self.running {
+                    return usage("Stop this turn first (Ctrl-C).");
+                }
+                let conversation = commands::find(&prefix, &self.engine)?;
+                self.conversation = Some(conversation);
+                self.new_model = None;
+                self.new_folders.clear();
+                self.notes.clear();
+                self.queued = 0;
+                self.show_header(true);
+                Ok(())
+            }
+            ("delete", Some(prefix)) => {
+                let conversation = commands::find(&prefix, &self.engine)?;
+                if self.running && Some(conversation.id) == self.conversation_id() {
+                    return usage("Stop this turn first (Ctrl-C).");
+                }
+                let answer = self.answer;
+                self.begin(Block::Activity, answer);
+                answer.line(&format!(
+                    "{} Delete “{}”? It can't be undone. {}",
+                    answer.style("?", &[Style::Yellow]),
+                    commands::title(&conversation),
+                    answer.style("[y/N]", &[Style::Dim])
+                ));
+                self.deleting = Some(conversation);
+                self.listen_for_answer();
+                Ok(())
+            }
+            _ => usage(CHAT_USAGE),
+        }
+    }
+
+    /// The most recent conversations, the open one marked: its id prefix,
+    /// title, when it was last active and its folders.
+    fn list_chats(&mut self) -> Result<(), Failure> {
+        let answer = self.answer;
+        let all = commands::recent(&self.engine)?;
+        self.begin(Block::Activity, answer);
+        if all.is_empty() {
+            answer.line("No conversations yet.");
+            return Ok(());
+        }
+        for conversation in all.iter().take(CHAT_ROWS) {
+            let open = Some(conversation.id) == self.conversation_id();
+            let mut details = vec![commands::ago(conversation.updated_at)];
+            details.extend(self.engine.folders(conversation.id)?.iter().map(|folder| commands::display(&folder.path)));
+            let title = commands::title(conversation);
+            answer.line(&format!(
+                "{} {}  {}{}",
+                if open { answer.style("●", &[Style::Accent]) } else { " ".into() },
+                answer.style(&conversation.id.to_string()[..8], &[Style::Dim]),
+                if open { answer.style(title, &[Style::Bold]) } else { title.into() },
+                answer.style(&format!("  {}", details.join(" · ")), &[Style::Dim])
+            ));
+        }
+        if all.len() > CHAT_ROWS {
+            answer.line(&answer.style(&format!("  … and {} older", all.len() - CHAT_ROWS), &[Style::Dim]));
+        }
+        Ok(())
+    }
+
+    /// Deletes a conversation; the open one leaves a new one in its place,
+    /// with its folders and model, as `/new` does.
+    async fn delete(&mut self, conversation: Conversation) -> Result<(), Failure> {
+        let open = Some(conversation.id) == self.conversation_id();
+        let folders = self.engine.folders(conversation.id)?;
+        self.engine.delete(conversation.id).await?;
+        if open {
+            self.conversation = None;
+            self.new_folders = folders;
+            self.new_model = conversation.model.clone();
+        }
+        self.note(&format!("Deleted “{}”.", commands::title(&conversation)));
+        Ok(())
     }
 
     fn new_conversation(&mut self) -> Result<(), Failure> {
@@ -1122,7 +1236,7 @@ impl Session {
 
     fn show_prompt(&mut self) {
         // During a turn its end shows the prompt.
-        if self.one_turn || !self.typing || self.done || self.running {
+        if self.one_turn || !self.typing || self.done || self.running || self.deleting.is_some() {
             return;
         }
         self.answer.blank_line();

@@ -31,7 +31,7 @@ src/
 ├─ sandbox.rs          Docker containers, mounts, the shell tool
 ├─ engine.rs           Engine, events, broker
 ├─ engine/{turn,compactor,instructions}.rs
-├─ main.rs             arguments, `kuri models|sandbox|list|rename|delete`, -p
+├─ main.rs             arguments, `kuri models|sandbox`, -p
 └─ cli/{session,line_editor,terminal}.rs
 tests/                 integration tests: a stub Open Responses server, Docker, live
 ```
@@ -122,4 +122,4 @@ Then `docs/flows.html`: Kuri's page with the engine's and the CLI's flows, each 
 
 ### 3. Conversation commands
 
-`kuri list` (this folder's conversations, or all with `--all`: id prefix, title, model, when), `kuri rename <id> <title>`, `kuri delete <id>…` (asking first at a terminal). Ids by prefix, as `-r` takes them. `Engine::rename` and `Engine::delete` exist from step 1.
+Done, as a session command rather than `kuri list|rename|delete`: `/chat` (or `/chat ls`) lists the most recent conversations with their id prefix, title, last activity and folders, the open one marked; `/chat open <id>` switches the session to one, as `-r` opens it; `/chat delete <id>` asks first. Ids by prefix, as `-r` takes them.

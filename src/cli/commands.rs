@@ -99,7 +99,7 @@ pub async fn sandbox(action: SandboxAction, engine: &Engine) -> i32 {
 const RECENT: usize = 10;
 
 /// Most recently active first, pinned or not.
-fn recent(engine: &Engine) -> Result<Vec<Conversation>, Failure> {
+pub fn recent(engine: &Engine) -> Result<Vec<Conversation>, Failure> {
     let mut all = engine.store.conversations(false)?;
     all.sort_by(|a, b| b.updated_at.total_cmp(&a.updated_at));
     Ok(all)
