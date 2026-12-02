@@ -55,7 +55,8 @@ async fn turn(live: &mut Live, conversation: Uuid, text: &str, answer: &str) -> 
     println!("\n> {text}");
     live.engine.send(text, conversation).await.unwrap();
     loop {
-        match stub::wait_for(&mut live.events, |_| true).await {
+        // Local models can take minutes over a long prompt.
+        match stub::wait_within(std::time::Duration::from_secs(900), &mut live.events, |_| true).await {
             EngineEvent::ItemAdded(item) => match item.payload {
                 Payload::Message(message) => println!("[{}] {}", message.role.as_str(), message.text),
                 Payload::ToolCall(call) => println!("[call] {} {}", call.name, call.arguments),

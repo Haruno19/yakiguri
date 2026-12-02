@@ -187,7 +187,8 @@ impl Decoder {
             })),
             "reasoning" => {
                 let text = [texts("summary"), texts("content")].concat().join("\n\n");
-                let opaque = item["encrypted_content"].as_str().map(String::from);
+                // llama.cpp sends an empty string when there's nothing to resume from.
+                let opaque = item["encrypted_content"].as_str().filter(|opaque| !opaque.is_empty()).map(String::from);
                 if text.is_empty() && opaque.is_none() {
                     return None;
                 }
@@ -306,5 +307,10 @@ mod tests {
         );
         assert_eq!(decoder.decode(r#"{"type":"error","message":"nope"}"#).unwrap_err(), Error::Provider("nope".into()));
         assert!(decoder.decode(r#"{"type":"response.created"}"#).unwrap().is_empty());
+        let empty = r#"{"type":"response.output_item.done","item":{"type":"reasoning","content":[{"type":"reasoning_text","text":"hm"}],"encrypted_content":""}}"#;
+        assert_eq!(
+            decoder.decode(empty).unwrap(),
+            vec![InferenceEvent::ItemCompleted(Payload::Reasoning(Reasoning { text: "hm".into(), opaque: None, provider: None }))]
+        );
     }
 }

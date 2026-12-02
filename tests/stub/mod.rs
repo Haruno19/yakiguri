@@ -116,7 +116,15 @@ pub async fn wait_for(
     events: &mut UnboundedReceiver<EngineEvent>,
     predicate: impl Fn(&EngineEvent) -> bool,
 ) -> EngineEvent {
-    tokio::time::timeout(Duration::from_secs(10), async {
+    wait_within(Duration::from_secs(10), events, predicate).await
+}
+
+pub async fn wait_within(
+    limit: Duration,
+    events: &mut UnboundedReceiver<EngineEvent>,
+    predicate: impl Fn(&EngineEvent) -> bool,
+) -> EngineEvent {
+    tokio::time::timeout(limit, async {
         loop {
             let event = events.recv().await.expect("the engine went away");
             if predicate(&event) {
