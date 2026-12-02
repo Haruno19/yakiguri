@@ -5,6 +5,7 @@
 pub mod config;
 pub mod core;
 mod json5;
+pub mod store;
 
 use std::fmt;
 
