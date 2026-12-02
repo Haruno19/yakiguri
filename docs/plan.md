@@ -122,4 +122,4 @@ Then `docs/flows.html`: Kuri's page with the engine's and the CLI's flows, each 
 
 ### 3. Conversation commands
 
-Done, as a session command rather than `kuri list|rename|delete`: `/chat` (or `/chat ls`) lists the most recent conversations with their id prefix, title, last activity and folders, the open one marked; `/chat open <id>` switches the session to one, as `-r` opens it; `/chat delete <id>` asks first. Ids by prefix, as `-r` takes them.
+Done, as a session command rather than `kuri list|rename|delete`: `/chat` (or `/chat ls`) lists the most recent conversations with their id prefix, title, last activity and folders, the open one marked; `/chat open <id>` switches the session to one, as `-r` opens it; `/chat delete <id>` asks first. Ids by prefix, as `-r` takes them. While `/chat open` or `/chat delete` is typed, up to four conversations matching what follows (an id prefix, or words of the title) show under the line: ↑ and ↓ move between them, Tab or → completes the line, Return runs it with the highlighted one.

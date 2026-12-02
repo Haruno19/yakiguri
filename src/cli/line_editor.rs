@@ -23,6 +23,20 @@ pub struct Prompt {
 
 /// How wide a tab is drawn: pasted code can hold them.
 const TAB_WIDTH: usize = 4;
+/// How many suggestions show under the line, at most.
+pub const SUGGESTIONS_SHOWN: usize = 4;
+
+/// Something the line could become, offered under it while typing: the
+/// whole `line` it completes to, and how it's shown.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Suggestion {
+    pub line: String,
+    pub title: String,
+    pub detail: String,
+}
+
+/// Suggestions for what's typed so far; none for most lines.
+pub type Suggester = Box<dyn Fn(&str) -> Vec<Suggestion>>;
 
 pub struct LineEditor {
     stream: &'static Stream,
@@ -53,6 +67,12 @@ pub struct LineEditor {
     /// Between the terminal's paste markers: Return is text, not a send.
     pasting: bool,
     after_carriage_return: bool,
+
+    suggester: Option<Suggester>,
+    suggestions: Vec<Suggestion>,
+    selected: usize,
+    /// The line a suggestion completed to: offering it again is noise.
+    accepted: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,7 +125,16 @@ impl LineEditor {
             typeahead: Vec::new(),
             pasting: false,
             after_carriage_return: false,
+            suggester: None,
+            suggestions: Vec::new(),
+            selected: 0,
+            accepted: None,
         }
+    }
+
+    /// Offers suggestions at the prompt (`begin` with `commands`).
+    pub fn suggest_with(&mut self, suggester: Suggester) {
+        self.suggester = Some(suggester);
     }
 
     // Showing
@@ -120,6 +149,7 @@ impl LineEditor {
         self.cursor_row = 0;
         self.history_index = self.history.len();
         self.pasting = false;
+        self.accepted = None;
         self.is_active = true;
         self.hidden = false;
         self.trailing_newlines = self.stream.trailing_newlines();
@@ -244,7 +274,12 @@ impl LineEditor {
         self.after_carriage_return = false;
         match byte {
             0x0d => {
-                // Return
+                // Return, with the highlighted suggestion if one shows
+                if let Some(suggestion) = self.suggestions.get(self.selected) {
+                    self.text = suggestion.line.chars().collect();
+                    self.cursor = self.text.len();
+                    self.suggestions.clear();
+                }
                 let line: String = self.text.iter().collect();
                 if self.uses_history && !line.trim().is_empty() && self.history.last() != Some(&line) {
                     self.history.push(line.clone());
@@ -290,6 +325,7 @@ impl LineEditor {
                 self.cursor = start;
             }
             0x17 => self.delete_word_back(),
+            0x09 => self.accept(), // Tab
             _ => {}
         }
         None
@@ -304,6 +340,7 @@ impl LineEditor {
         }
         match key {
             Key::Left => self.cursor = self.cursor.saturating_sub(1),
+            Key::Right if self.cursor == self.text.len() && !self.suggestions.is_empty() => self.accept(),
             Key::Right => self.cursor = (self.cursor + 1).min(self.text.len()),
             Key::WordLeft => self.cursor = self.word_start(self.cursor),
             Key::WordRight => {
@@ -316,6 +353,10 @@ impl LineEditor {
             }
             Key::Home => self.cursor = self.line_start(),
             Key::End => self.cursor = self.line_end(),
+            Key::Up | Key::Down if !self.suggestions.is_empty() => {
+                let count = self.suggestions.len();
+                self.selected = if key == Key::Up { (self.selected + count - 1) % count } else { (self.selected + 1) % count };
+            }
             Key::Up => self.move_vertically(-1),
             Key::Down => self.move_vertically(1),
             Key::Delete => {
@@ -393,6 +434,48 @@ impl LineEditor {
         }
     }
 
+    /// Completes the line to the highlighted suggestion.
+    fn accept(&mut self) {
+        let Some(suggestion) = self.suggestions.get(self.selected) else { return };
+        self.text = suggestion.line.chars().collect();
+        self.cursor = self.text.len();
+        self.accepted = Some(suggestion.line.clone());
+    }
+
+    /// Asks again for what the line could become: at the prompt, on one
+    /// line, with the cursor at its end. The highlight stays on the same
+    /// suggestion while it's still offered.
+    fn refresh_suggestions(&mut self) {
+        let line: String = self.text.iter().collect();
+        let offered = match &self.suggester {
+            Some(suggester)
+                if self.style_commands
+                    && self.cursor == self.text.len()
+                    && !line.contains('\n')
+                    && self.accepted.as_ref() != Some(&line) =>
+            {
+                let mut offered = suggester(&line);
+                offered.truncate(SUGGESTIONS_SHOWN);
+                offered
+            }
+            _ => Vec::new(),
+        };
+        let highlighted = self.suggestions.get(self.selected).map(|suggestion| suggestion.line.clone());
+        self.selected = offered.iter().position(|suggestion| Some(&suggestion.line) == highlighted.as_ref()).unwrap_or(0);
+        self.suggestions = offered;
+    }
+
+    /// A suggestion as a row under the line, cut to the window's width.
+    fn suggestion_row(&self, suggestion: &Suggestion, highlighted: bool, columns: usize) -> String {
+        let room = columns.saturating_sub(5);
+        let detail = if width_of(&suggestion.detail) + 2 + 8 <= room { suggestion.detail.as_str() } else { "" };
+        let title = truncate(&suggestion.title, room.saturating_sub(if detail.is_empty() { 0 } else { width_of(detail) + 2 }));
+        let marker = if highlighted { self.stream.style("▸", &[Style::Accent]) } else { " ".into() };
+        let title = if highlighted { self.stream.style(&title, &[Style::Bold]) } else { title };
+        let detail = if detail.is_empty() { String::new() } else { self.stream.style(&format!("  {detail}"), &[Style::Dim]) };
+        format!("  {marker} {title}{detail}")
+    }
+
     // Drawing
 
     /// Erases what was drawn: from the prompt's first row down.
@@ -407,6 +490,11 @@ impl LineEditor {
     fn render(&mut self, last: bool) {
         if !self.is_active || self.hidden {
             return;
+        }
+        if last {
+            self.suggestions.clear();
+        } else {
+            self.refresh_suggestions();
         }
         let columns = self.stream.columns();
         let indent = " ".repeat(width_of(&self.prompt.text));
@@ -435,6 +523,11 @@ impl LineEditor {
             output += "\r\n";
             row += width / columns + 1;
             position += line.len() + 1;
+        }
+        for (index, suggestion) in self.suggestions.iter().enumerate() {
+            output += &self.suggestion_row(suggestion, index == self.selected, columns);
+            output += "\r\n";
+            row += 1;
         }
         if last {
             self.cursor_row = 0;
@@ -535,6 +628,23 @@ fn incomplete_character_length(bytes: &[u8]) -> usize {
         }
     }
     0
+}
+
+/// `text` cut to `width` columns, with an ellipsis where it was cut.
+fn truncate(text: &str, width: usize) -> String {
+    if width_of(text) <= width {
+        return text.into();
+    }
+    let mut kept = String::new();
+    let mut used = 1;
+    for character in text.chars() {
+        used += character_width(character);
+        if used > width {
+            break;
+        }
+        kept.push(character);
+    }
+    kept + "…"
 }
 
 pub fn width_of(string: &str) -> usize {

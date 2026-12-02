@@ -2,6 +2,7 @@
 //! folders a session means.
 
 use super::arguments::{Failure, Invocation, SandboxAction, usage};
+use super::line_editor::{SUGGESTIONS_SHOWN, Suggestion};
 use super::terminal::{self, Style};
 use kuri::Engine;
 use kuri::config::{expand_tilde, home_directory};
@@ -146,6 +147,36 @@ pub fn pick(engine: &Engine) -> Result<Option<Conversation>, Failure> {
     let chosen = terminal::read_line().and_then(|line| line.trim().parse::<usize>().ok());
     out.input_ended();
     Ok(chosen.and_then(|number| number.checked_sub(1)).and_then(|index| shown.get(index).cloned()))
+}
+
+/// While `/chat open` or `/chat delete` is typed: the conversations whose
+/// id starts with what follows, or whose title has all its words, most
+/// recent first. Each completes to the command with the id's first eight
+/// characters, which `find` takes.
+pub fn chat_suggestions(line: &str, engine: &Engine) -> Vec<Suggestion> {
+    let Some((action, query)) = line.strip_prefix("/chat ").and_then(|rest| rest.split_once(' ')) else { return Vec::new() };
+    if !matches!(action, "open" | "delete") {
+        return Vec::new();
+    }
+    let query = query.trim().to_lowercase();
+    let words: Vec<&str> = query.split_whitespace().collect();
+    recent(engine)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|conversation| {
+            let title = conversation.title.to_lowercase();
+            conversation.id.to_string().starts_with(&query) || words.iter().all(|word| title.contains(word))
+        })
+        .take(SUGGESTIONS_SHOWN)
+        .map(|conversation| {
+            let id = &conversation.id.to_string()[..8];
+            Suggestion {
+                line: format!("/chat {action} {id}"),
+                title: title(&conversation).into(),
+                detail: format!("{id} · {}", ago(conversation.updated_at)),
+            }
+        })
+        .collect()
 }
 
 pub fn title(conversation: &Conversation) -> &str {
