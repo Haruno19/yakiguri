@@ -1,0 +1,114 @@
+//! The instructions (system prompt) for a request.
+
+use crate::core::{format_date, now};
+use crate::sandbox::{DEFAULT_IMAGE, IMAGE_CONTENTS, Mount, SHELL};
+use crate::store::{Conversation, ConversationFolder, Memory};
+
+const INTRO: &str = "You are Kuri, an assistant running on the user's computer. Be direct and concise.";
+
+/// Guidance for built-in tools, included only when the tool is available.
+const TOOL_GUIDANCE: [(&str, &str); 2] = [
+    ("clarify", "Ask with `clarify` only when an ambiguity would change the result and you can't resolve it yourself."),
+    ("tasklist", "For work with three or more steps, keep a plan with `tasklist` and update it as you go."),
+];
+
+pub fn build(
+    conversation: &Conversation,
+    folders: &[ConversationFolder],
+    mounts: &[Mount],
+    image: &str,
+    memories: &[Memory],
+    tools: &[String],
+) -> String {
+    let has = |name: &str| tools.iter().any(|tool| tool == name);
+    let mut sections = Vec::new();
+
+    match &conversation.system_prompt {
+        Some(custom) => sections.push(custom.clone()),
+        None => {
+            let guidance = TOOL_GUIDANCE.iter().filter(|(tool, _)| has(tool)).map(|(_, text)| *text);
+            sections.push(std::iter::once(INTRO).chain(guidance).collect::<Vec<_>>().join(" "));
+        }
+    }
+
+    sections.push(format!("Today is {}.", format_date(now(), "%A, %B %-d, %Y")));
+
+    if has(SHELL) {
+        sections.push(workspace(mounts, image));
+    } else if !folders.is_empty() {
+        let list: Vec<String> = folders
+            .iter()
+            .map(|folder| format!("- {}{}", folder.path, if folder.read_only { " (read-only)" } else { "" }))
+            .collect();
+        sections.push(format!(
+            "Folders attached to this conversation (you can't open them: the sandbox isn't set up yet):\n{}",
+            list.join("\n")
+        ));
+    }
+
+    if has("memory") || !memories.is_empty() {
+        let list = if memories.is_empty() {
+            "(empty)".to_string()
+        } else {
+            memories.iter().map(|memory| format!("{}: {}", memory.handle(), memory.content)).collect::<Vec<_>>().join("\n")
+        };
+        let how = if has("memory") { " Change it with the `memory` tool, referring to entries by id." } else { "" };
+        sections.push(format!(
+            "What you remember about the user, from earlier conversations.{how}\n<user_memory>\n{list}\n</user_memory>"
+        ));
+    }
+
+    sections.join("\n\n")
+}
+
+/// Where things are inside the sandbox, for the `shell` tool.
+fn workspace(mounts: &[Mount], image: &str) -> String {
+    let mut intro =
+        String::from("Your `shell` tool runs commands in a Linux sandbox with no network access, starting in /work.");
+    if image == DEFAULT_IMAGE {
+        intro += &format!(" It has {IMAGE_CONTENTS}; nothing else can be installed.");
+    }
+    if let [scratch] = mounts {
+        if scratch.is_scratch {
+            return intro
+                + " /work is a scratch folder for this conversation: the user hasn't attached a folder of theirs. \
+                   Files you create there persist, and the user can open them.";
+        }
+    }
+    let list: Vec<String> = mounts
+        .iter()
+        .map(|mount| {
+            let read_only = if mount.read_only { " (read-only)" } else { "" };
+            format!("- {} is {} on the user's computer{read_only}", mount.guest_path, mount.host_path)
+        })
+        .collect();
+    intro + " The user's folders are mounted there, and changes you make are made to their files:\n" + &list.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sandbox::plan;
+    use crate::store::MemorySource;
+    use std::path::Path;
+
+    #[test]
+    fn sections() {
+        let conversation = Conversation::new(None);
+        let folders = [ConversationFolder { path: "/home/u/notes".into(), read_only: true }];
+        let mounts = plan(&folders, Path::new("/scratch"));
+        let memory = Memory { number: 3, id: uuid::Uuid::new_v4(), content: "Likes tea".into(), source: MemorySource::User, created_at: 0.0 };
+        let tools: Vec<String> = ["clarify", "memory", "shell"].map(String::from).to_vec();
+
+        let text = build(&conversation, &folders, &mounts, DEFAULT_IMAGE, &[memory], &tools);
+        assert!(text.starts_with(&format!("{INTRO} {}", TOOL_GUIDANCE[0].1)));
+        assert!(text.contains("Today is "));
+        assert!(text.contains("pandoc"));
+        assert!(text.contains("- /work is /home/u/notes on the user's computer (read-only)"));
+        assert!(text.contains("<user_memory>\nm3: Likes tea\n</user_memory>"));
+
+        let plain = build(&conversation, &folders, &mounts, "other", &[], &[]);
+        assert!(plain.contains("you can't open them"));
+        assert!(!plain.contains("user_memory"));
+    }
+}
