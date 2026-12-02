@@ -10,7 +10,7 @@ How Yakiguri gets built, and the design choices made before any code. Each choic
   sudo usermod -aG docker "$USER"   # then log out and back in
   ```
 - **A model.** `llama-server -m <model.gguf> --port 8080` (with `--jinja`, the default, for tool calling). It serves Open Responses at `/v1/responses`.
-- **The sandbox image.** Push the repo with `Sandbox/` to publish `ghcr.io/haruno19/yakiguri-sandbox:1`. Until then, `sandbox.image: "docker.io/library/python:3-slim"` works.
+- **The sandbox image.** Published, public, by `.github/workflows/sandbox-image.yml`: `kuri sandbox setup` pulls `ghcr.io/haruno19/yakiguri-sandbox:1`.
 
 ## Layout
 
@@ -96,7 +96,7 @@ Kuri's `Sandbox.swift` contract stays: one container per conversation, started o
 
 ### 1. Engine, sandbox and image
 
-Done, except publishing the image.
+Done.
 
 1. `core.rs`, `json5.rs`, `config.rs`, with tests (`KuriCoreTests`, `KuriConfigTests`).
 2. `store.rs`, with tests (`KuriStoreTests`): items, retry's removal, search, compaction boundary, memories' atomic batches and limit.
@@ -108,6 +108,8 @@ Done, except publishing the image.
 8. Publish the image (push `Sandbox/`).
 
 ### 2. The CLI
+
+Done, except `docs/flows.html`, and a session against a real model.
 
 Port `CLI/` as it is, same commands, keys, output and hero: `Main.swift`, `Arguments.swift`, `Commands.swift`, `Session.swift` (its single input stream becomes a `select!` over engine events, typed input and signals), `LineEditor.swift`, `Terminal.swift`. What changes:
 
