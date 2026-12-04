@@ -35,7 +35,7 @@ The same as Kuri's:
 
 - Commit directly on `main`, one commit per coherent step. Commit messages say what changed and why. Push only when asked.
 - Never name the author's employer or its projects in code, comments, docs or commit messages.
-- `docs/flows.html` is Kuri's flows page adapted to this code: when a flow changes, update its diagram, and keep each step's `path:line` reference pointing at the code that does it.
+- `docs/flows.html` is Kuri's flows page adapted to this code: when a flow changes, update its diagram (flows are data at the bottom of the page). Every step names the line that does it (`'path:line: code'`, from the repository root); when code moves, run `python3 docs/sync-flow-refs.py`. `tests/flows.rs` fails until every reference holds its code.
 - When making a decision that future work should respect, add a record in `docs/decisions/`.
 - Database migrations are append-only: never edit a shipped one, add the next.
 - The README stays short: the logo, a screenshot, a paragraph and a link to Kuri, then install, usage and configuration. Keep its commands and keys in step with the code.

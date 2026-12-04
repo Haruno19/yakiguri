@@ -1,0 +1,1072 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yakiguri — Flows</title>
+<style>
+  :root {
+    --bg: #faf9f5; --card: #ffffff; --ink: #1f1e1d; --muted: #6b6a64; --faint: #9c9a92;
+    --line: #d4d1c6; --border: #e8e5da; --accent: #c2603d; --accent-soft: #f6e6dd;
+    --code-bg: #f1efe8;
+    --ui-fill: #e6edf6; --ui-stroke: #7c98c2;
+    --agent-fill: #f6e4da; --agent-stroke: #d07a55;
+    --mod-fill: #efede6; --mod-stroke: #ada99d;
+    --ext-fill: #e9f0e1; --ext-stroke: #7f9c63;
+    --actor-fill: #ffffff; --actor-stroke: #8c8a82;
+    --note-fill: #fbf6e9; --note-stroke: #e3d7b3;
+    --group-stroke: #cfcbbf; --group-tab: #f1efe8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1b1a; --card: #242322; --ink: #ecebe5; --muted: #a8a59c; --faint: #78766f;
+      --line: #4a4843; --border: #34332f; --accent: #e5906c; --accent-soft: #3a2a22;
+      --code-bg: #2e2d2a;
+      --ui-fill: #243041; --ui-stroke: #6f8db8;
+      --agent-fill: #3b2a22; --agent-stroke: #c97a57;
+      --mod-fill: #2e2d2a; --mod-stroke: #6e6b63;
+      --ext-fill: #26301f; --ext-stroke: #7e9a62;
+      --actor-fill: #242322; --actor-stroke: #8c8a82;
+      --note-fill: #2f2b21; --note-stroke: #5c5340;
+      --group-stroke: #4a4843; --group-tab: #2c2b28;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.6 ui-sans-serif, -apple-system, "SF Pro Text", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1200px; margin: 0 auto; padding: 56px 28px 96px; }
+  h1, h2, h3 { font-family: ui-serif, "Iowan Old Style", "New York", Charter, Georgia, serif; font-weight: 500; letter-spacing: -0.01em; }
+  h1 { font-size: 40px; line-height: 1.15; margin: 0 0 12px; }
+  h2 { font-size: 26px; margin: 64px 0 6px; }
+  h3 { font-size: 21px; margin: 0 0 6px; }
+  p { margin: 0 0 12px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { font: 0.86em ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 5px; }
+  .lede { font-size: 17px; color: var(--muted); max-width: 760px; }
+  .section-lede { color: var(--muted); margin-bottom: 20px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 26px 28px 22px; margin: 18px 0;
+  }
+  .card .summary { color: var(--muted); max-width: 760px; }
+  .diagram { overflow-x: auto; margin: 18px -8px 6px; padding: 0 8px 6px; }
+  .diagram svg { display: block; }
+  .notes { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+  .notes li { margin: 3px 0; }
+  nav.toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 28px; margin: 28px 0 8px; }
+  nav.toc .group { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); margin: 10px 0 2px; }
+  nav.toc a { display: block; color: var(--ink); font-size: 14.5px; padding: 1px 0; }
+  nav.toc a:hover { color: var(--accent); text-decoration: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; font-size: 13.5px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .swatch { width: 26px; height: 16px; border-radius: 5px; border: 1.5px solid; display: inline-block; }
+  .arrow-sample { display: inline-block; width: 40px; height: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+  th, td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+  td:first-child { white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  .meta { font-size: 13px; color: var(--faint); margin-top: 18px; }
+  svg text { font-family: ui-sans-serif, -apple-system, "SF Pro Text", system-ui, sans-serif; }
+  details.code { margin: 14px 0 0; border-top: 1px solid var(--border); padding-top: 10px; }
+  details.code summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  details.code summary:hover { color: var(--accent); }
+  details.code table { margin-top: 8px; font-size: 13px; }
+  details.code td { padding: 6px 12px 6px 0; }
+  details.code td.no { color: var(--accent); font-weight: 600; text-align: right; width: 1%; }
+  details.code td.who { color: var(--muted); white-space: nowrap; width: 1%; }
+  details.code td.at { white-space: normal; }
+  details.code a.path { font: 12px ui-monospace, "SF Mono", Menlo, monospace; color: var(--accent); }
+  details.code code.line { display: block; margin-top: 2px; white-space: pre-wrap; word-break: break-word; }
+  details.code .outside { color: var(--faint); }
+</style>
+</head>
+<body>
+</head>
+<body>
+<main>
+  <h1>How Yakiguri works</h1>
+  <p class="lede">The flows inside <code>kuri</code>: what each part asks of the others, which events the engine publishes, and what goes to inference servers and Docker. One sequence diagram per flow, drawn from the code as it is today.</p>
+
+  <nav class="toc" id="toc"></nav>
+
+  <div class="card">
+    <h3>Reading the diagrams</h3>
+    <p class="summary">Columns are participants, top to bottom is time. The second line of each box is the module it lives in.</p>
+    <p class="summary">Arrows are numbered. Under each diagram, <em>Code</em> lists every step with the line that does it: for a call, where it's made; for a return or an event, where it's produced; for a step from outside Yakiguri, the code that receives it. Paths start at the repository root; each comes with the code on that line.</p>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div id="flows"></div>
+
+  <h2 id="reference">Reference</h2>
+  <p class="section-lede">The vocabulary the diagrams use.</p>
+
+  <div class="card">
+    <h3>Engine events</h3>
+    <p class="summary"><code>Engine::events()</code> returns an unbounded receiver of <code>EngineEvent</code>; any number of subscribers can listen. Today there's one, the session; a network server would be another.</p>
+    <table>
+      <thead><tr><th>Event</th><th>Published by</th><th>When</th><th>The session</th></tr></thead>
+      <tbody>
+        <tr><td><code>ConversationUpdated</code></td><td>Engine</td><td>A conversation is created or changed (title, model, timestamps)</td><td>Keeps its copy of the open one current</td></tr>
+        <tr><td><code>ConversationDeleted</code></td><td>Engine</td><td>A conversation is deleted</td><td>—</td></tr>
+        <tr><td><code>ItemAdded</code></td><td>Engine, TurnRunner</td><td>An item is stored: the user's message, a finished model output, a tool result, a summary</td><td>Writes an answer that didn't stream; shows a tool call</td></tr>
+        <tr><td><code>ItemsRemoved</code></td><td>Engine</td><td>A retry deleted the items after the last user message</td><td>—</td></tr>
+        <tr><td><code>Inference</code></td><td>TurnRunner</td><td>Every event streamed by the provider (deltas included)</td><td>Streams the answer; “thinking…” once per stretch of reasoning</td></tr>
+        <tr><td><code>TurnStarted</code></td><td>Engine</td><td>A turn begins</td><td>Marks the session as running</td></tr>
+        <tr><td><code>ModelFallback</code></td><td>TurnRunner</td><td>A request failed before producing anything; the turn goes on with the next fallback model</td><td>Notes which model took over, and why</td></tr>
+        <tr><td><code>TurnFinished</code></td><td>TurnRunner</td><td>A turn completes, fails or is cancelled</td><td>Notes how it ended (or that the model only thought), then the prompt; with <code>-p</code>, the exit code</td></tr>
+        <tr><td><code>Compacting</code></td><td>TurnRunner, Engine</td><td>A summary starts or ends</td><td>“Summarising the conversation to make room…” during a turn</td></tr>
+        <tr><td><code>ToolOutput</code></td><td>TurnRunner</td><td>A running tool prints something (a shell command's stdout and stderr)</td><td>The command's first lines, under it</td></tr>
+        <tr><td><code>ToolFinished</code></td><td>TurnRunner</td><td>A tool call has its result</td><td>How many lines were hidden; <code>✗ exit n</code> or the error</td></tr>
+        <tr><td><code>QueueChanged</code></td><td>Engine</td><td>A message is queued, removed, or taken by the running turn</td><td>Counts it, to know whether a turn follows</td></tr>
+        <tr><td><code>InputRequested</code></td><td>Broker</td><td>A tool waits for the user: <code>clarify</code> or an approval</td><td>Asks it as a line; with <code>-p</code>, on /dev/tty</td></tr>
+        <tr><td><code>InputResolved</code></td><td>Broker</td><td>The request was answered or its turn stopped</td><td>Stops waiting for the answer</td></tr>
+        <tr><td><code>ConfigReloaded</code></td><td>Engine</td><td>config.json changed and was read again</td><td>—</td></tr>
+        <tr><td><code>ConfigFailed</code></td><td>Engine</td><td>config.json doesn't parse, and the previous config stays; or a queued turn couldn't start</td><td>Notes the error</td></tr>
+        <tr><td><code>MemoriesChanged</code></td><td>Engine, TurnRunner</td><td>The memory tool or the user changed memories</td><td>—</td></tr>
+        <tr><td><code>SandboxChanged</code></td><td>Sandbox</td><td>Its status changes: checked, pulling, ready, failed</td><td><code>kuri sandbox setup</code> shows the progress</td></tr>
+        <tr><td><code>SandboxContainer</code></td><td>Sandbox</td><td>A conversation's container starts or stops</td><td>—</td></tr>
+        <tr><td><code>FoldersChanged</code></td><td>Engine</td><td>A conversation's folders change</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>Inference events</h3>
+    <p class="summary">What the provider streams to <code>TurnRunner</code>. Deltas are for display only; <code>ItemCompleted</code> is what gets stored.</p>
+    <table>
+      <thead><tr><th>Event</th><th>Meaning</th><th>Open Responses source</th></tr></thead>
+      <tbody>
+        <tr><td><code>TextDelta</code></td><td>A piece of the answer</td><td><code>response.output_text.delta</code></td></tr>
+        <tr><td><code>ReasoningDelta</code></td><td>A piece of the reasoning</td><td><code>response.reasoning_text.delta</code>, <code>response.reasoning_summary_text.delta</code></td></tr>
+        <tr><td><code>ToolCallStarted</code></td><td>The model began a tool call</td><td><code>response.output_item.added</code> (function_call)</td></tr>
+        <tr><td><code>ToolCallArgumentsDelta</code></td><td>A piece of its arguments</td><td><code>response.function_call_arguments.delta</code></td></tr>
+        <tr><td><code>ItemCompleted</code></td><td>A finished message, reasoning or tool call</td><td><code>response.output_item.done</code></td></tr>
+        <tr><td><code>Usage</code></td><td>Token counts</td><td><code>response.completed</code> / <code>response.incomplete</code></td></tr>
+        <tr><td><code>Finished</code></td><td>Stop reason: end of turn, tool use, max tokens</td><td><code>response.completed</code> / <code>response.incomplete</code>; <code>response.failed</code> and <code>error</code> end the stream with an error</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>External protocols</h3>
+    <table>
+      <thead><tr><th>With</th><th>What Yakiguri uses</th></tr></thead>
+      <tbody>
+        <tr><td>Inference server</td><td><code>POST &lt;baseURL&gt;/responses</code> with <code>stream: true</code> and <code>store: false</code> (stateless: the whole history every time), <code>Authorization: Bearer</code> from the provider's <code>apiKey</code>; the answer is a server-sent event stream.</td></tr>
+        <tr><td>Inference server</td><td><code>GET &lt;baseURL&gt;/models</code> → <code>{ data: [{ id }] }</code>, for model discovery.</td></tr>
+        <tr><td>Docker</td><td>The <code>docker</code> command, never its API: <code>version</code> and <code>image inspect</code> to check, <code>pull</code> once, <code>run -d</code> one container per conversation (no network, your user id, folders as bind mounts), <code>exec</code> per command, <code>rm -f</code> to stop, <code>ps -a --filter label=kuri.conversation</code> to find leftovers. Podman's <code>docker</code> works too.</td></tr>
+        <tr><td>Image registry</td><td><code>ghcr.io/haruno19/yakiguri-sandbox</code>, pulled once by <code>kuri sandbox setup</code>.</td></tr>
+        <tr><td>Your shell</td><td><code>$SHELL -c</code> for <code>/shell</code>, in kuri's process group, on the terminal.</td></tr>
+        <tr><td>Terminal</td><td>termios raw mode while waiting for input, bracketed paste; <code>/dev/tty</code> for <code>-p</code>'s questions; SIGINT, SIGTERM and SIGHUP.</td></tr>
+        <tr><td>File system</td><td><code>~/.config/kuri</code> (or <code>$KURI_HOME</code>, or <code>$XDG_CONFIG_HOME/kuri</code>): <code>config.json</code> (read before each turn), <code>kuri.sqlite</code> (WAL), <code>scratch/</code>.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p class="meta">Every flow in kuri today is drawn here. New ones get added when they land.</p>
+</main>
+
+<script>
+// ─── Participants ────────────────────────────────────────────────────────────
+// id: [label, module or subtitle, kind]. Kinds pick the colours in the legend.
+const P = {
+  user:      ["You", "", "actor"],
+  tty:       ["Terminal", "stdin, stdout, /dev/tty", "external"],
+  main:      ["main", "src/main.rs", "ui"],
+  session:   ["Session", "cli", "ui"],
+  reader:    ["InputReader", "cli", "ui"],
+  editor:    ["LineEditor", "cli", "ui"],
+  commands:  ["commands", "cli", "ui"],
+  engine:    ["Engine", "engine", "agent"],
+  runner:    ["TurnRunner", "engine", "agent"],
+  compactor: ["Compactor", "engine", "agent"],
+  broker:    ["Interaction, Broker", "interaction", "module"],
+  config:    ["Config", "config", "module"],
+  store:     ["Store", "store", "module"],
+  registry:  ["Registry", "tools", "module"],
+  tool:      ["Built-in tool", "tools", "module"],
+  clarify:   ["clarify", "tools", "module"],
+  provider:  ["OpenResponses", "inference", "module"],
+  sandbox:   ["Sandbox", "sandbox", "module"],
+  docker:    ["docker", "the command", "external"],
+  container: ["Container", "Docker", "external"],
+  ghcr:      ["ghcr.io", "the sandbox image", "external"],
+  llm:       ["Inference server", "llama-server, Ollama, OpenAI…", "external"],
+  shell:     ["Your shell", "$SHELL", "external"],
+  disk:      ["config.json", "~/.config/kuri", "external"],
+  texteditor:["Your editor", "", "external"],
+};
+
+// ─── Flows ───────────────────────────────────────────────────────────────────
+// Steps: [from, to, label, type, ref] where type is omitted (call), "r"
+// (return), "e" (engine event, published to subscribers) or "a" (async: a
+// task or callback). Objects: {note, over, ref}, {loop, steps}, {opt, steps},
+// {alt: [[label, steps], …]}. `backticks` render as code.
+//
+// ref is 'path:line: code', single-quoted: the line that does the step and
+// the code expected on it. Every step has one unless both ends are outside
+// Yakiguri. tests/flows.rs checks them all; after moving code, run
+// `python3 docs/sync-flow-refs.py` to update the line numbers.
+const FLOWS = [
+  { group: "Lifecycle", id: "startup", title: "Startup",
+    summary: "kuri runs its own engine: it opens the home folder, reads config.json, opens the database, and checks Docker. Then a command or a session takes over.",
+    participants: ["user", "main", "engine", "config", "disk", "store", "sandbox", "docker"],
+    steps: [
+      ["user", "main", "`kuri [options] [prompt]`", 'src/main.rs:22: let code = run(std::env::args().skip(1).collect()).await;'],
+      ["main", "main", "`Invocation::parse(arguments)`", 'src/main.rs:29: let invocation = match Invocation::parse(&arguments) {'],
+      ["main", "engine", "`Engine::open(Home::resolve())`", 'src/main.rs:66: let engine = match kuri::Engine::open(kuri::config::Home::resolve()).await {'],
+      { note: "the home: $KURI_HOME, else\n$XDG_CONFIG_HOME/kuri, else ~/.config/kuri", over: "main", ref: 'src/config.rs:24: if let Some(custom) = variable("KURI_HOME") {' },
+      ["engine", "disk", "`home.prepare()`: the folder and scratch/", 'src/engine.rs:80: home.prepare()?;'],
+      ["engine", "config", "`Config::load(&home)`", 'src/engine.rs:81: let config = Config::load(&home)?;'],
+      { opt: "no config.json yet", steps: [
+        ["config", "disk", "write the commented template,\nset up for llama-server", 'src/config.rs:121: std::fs::write(&path, TEMPLATE)?;'],
+      ]},
+      ["config", "engine", "`Config`, parsed as JSON5", "r", 'src/config.rs:123: Config::parse(&std::fs::read_to_string(&path)?)'],
+      ["engine", "store", "`Store::open(kuri.sqlite)`", 'src/engine.rs:82: let store = Store::open(Some(&home.database()))?;'],
+      ["engine", "store", "`recover_interrupted_turns()`", 'src/engine.rs:83: store.recover_interrupted_turns()?;'],
+      { note: "turns a crash left running or awaiting\ninput: failed, “Interrupted”", over: "store", ref: 'src/store.rs:603: pub fn recover_interrupted_turns(&self) -> Result<()> {' },
+      ["engine", "sandbox", "`reap_orphans()`", 'src/engine.rs:100: sandbox.reap_orphans().await;'],
+      ["sandbox", "docker", "`docker ps -a --filter label=kuri.conversation`", 'src/sandbox.rs:250: let Ok(listing) = docker(["ps", "-a", "--filter", "label=kuri.conversation", "--format", format]).await else {'],
+      ["sandbox", "docker", "`docker rm -f` each whose engine's process is gone", 'src/sandbox.rs:260: let _ = docker(["rm", "-f", name]).await;'],
+      ["engine", "sandbox", "`refresh_status()`", 'src/engine.rs:101: sandbox.refresh_status().await;'],
+      ["sandbox", "docker", "`docker version`, `docker image inspect <image>`", 'src/sandbox.rs:202: Ok(_) => match docker(["image", "inspect", "--format", "{{.Id}}", &self.settings().image]).await {'],
+      ["docker", "sandbox", "Ready, NotInstalled or Failed(reason)", "r", 'src/sandbox.rs:203: Ok(_) => SandboxStatus::Ready,'],
+      ["engine", "main", "`Arc<Engine>`", "r", 'src/engine.rs:102: Ok(engine)'],
+    ],
+    notes: ["There's no lock on the home folder: two kuri processes can share it. SQLite's WAL keeps the database whole, and each engine removes only the containers of engines that are gone.",
+            "Nothing touches the network at startup: the sandbox check asks the local Docker daemon, and models are only discovered when listed."] },
+
+  { group: "Lifecycle", id: "quit", title: "Quit",
+    summary: "The session ends on Ctrl-D, /exit or a signal; then the engine stops what's still running and removes the conversation containers.",
+    participants: ["user", "tty", "session", "main", "engine", "sandbox", "docker"],
+    steps: [
+      { alt: [
+        ["Ctrl-D or /exit", [["user", "session", "Ctrl-D on an empty line, or `/exit`", "a", 'src/cli/session.rs:409: Action::EndOfInput => self.end_of_input(),']]],
+        ["SIGTERM or SIGHUP", [["user", "session", "`Input::Terminate(143 | 129)`", "a", 'src/cli/session.rs:258: let _ = feed.send(Input::Terminate(code));']]],
+      ]},
+      ["session", "tty", "`Resume with kuri -r <id>`", 'src/cli/session.rs:1294: self.answer.line(&self.answer.style(&format!("Resume with kuri -r {}", &id.to_string()[..8]), &[Style::Dim]));'],
+      ["session", "main", "exit code", "r", 'src/cli/session.rs:233: self.exit_code'],
+      ["main", "engine", "`shutdown()`", 'src/main.rs:78: engine.shutdown().await;'],
+      ["engine", "engine", "cancel running turns", 'src/engine.rs:108: token.cancel();'],
+      ["engine", "sandbox", "`stop_all()`", 'src/engine.rs:110: self.sandbox.stop_all().await;'],
+      ["sandbox", "docker", "`docker rm -f kuri-<id>`, for each container", 'src/sandbox.rs:414: let _ = docker(["rm", "-f", &running.name]).await;'],
+      ["main", "main", "`std::process::exit(code)`", 'src/main.rs:25: std::process::exit(code);'],
+    ],
+    notes: ["Ctrl-D during a turn lets it finish first; Ctrl-C stops it.",
+            "kuri exits without waiting for its input thread, or a question still waiting on /dev/tty."] },
+
+  { group: "Turns", id: "turn", title: "A turn",
+    summary: "A message starts a turn: the engine stores it and hands a runner the conversation. The runner sends the whole history, streams the answer to the session, and stores each finished item.",
+    participants: ["session", "engine", "store", "runner", "provider", "llm"],
+    steps: [
+      ["session", "engine", "`send(text, id)`", 'src/cli/session.rs:497: self.engine.send(text, id).await.map(|()| busy).map_err(Failure::from)'],
+      ["engine", "engine", "a `CancellationToken` in `running`", 'src/engine.rs:284: state.running.insert(conversation_id, token.clone());'],
+      ["engine", "engine", "`reload_config()` — see Reading config.json", 'src/engine.rs:381: self.reload_config().await;'],
+      ["engine", "store", "`append(user message)`", 'src/engine.rs:395: self.store.append(&item)?;'],
+      ["engine", "session", "`ItemAdded`", "e", 'src/engine.rs:396: self.emitter.emit(EngineEvent::ItemAdded(item));'],
+      { note: "the first message titles the conversation:\ntitles aren't generated", over: "engine", ref: 'src/engine.rs:400: conversation.title = provisional_title(&texts[0]);' },
+      ["engine", "store", "`begin_turn(id, model)`", 'src/engine.rs:422: let turn = self.store.begin_turn(conversation_id, &model)?;'],
+      ["engine", "session", "`TurnStarted`", "e", 'src/engine.rs:423: self.emitter.emit(EngineEvent::TurnStarted(turn.clone()));'],
+      ["engine", "runner", "`tokio::spawn(runner.run(token))`", "a", 'src/engine.rs:373: runner.run(token).await;'],
+      ["runner", "store", "`items(id)`", 'src/engine/turn.rs:118: let mut items = self.engine.store.items(self.conversation_id)?;'],
+      { note: "history since the last summary,\ninstructions with memories, tool specs", over: "runner", ref: 'src/engine/turn.rs:223: items: history(items),' },
+      ["runner", "provider", "`stream(request, on_event)`", 'src/engine/turn.rs:199: .stream(request, |event| {'],
+      ["provider", "llm", "`POST /responses`, `stream: true`", 'src/inference.rs:179: let mut response = request.send().await.map_err(|error| translate(error, url, false))?;'],
+      { loop: "server-sent events", steps: [
+        ["llm", "provider", "`response.output_text.delta`, …", "r", 'src/inference.rs:183: while let Some(chunk) = response.chunk().await.map_err(|error| translate(error, url, true))? {'],
+        ["provider", "runner", "`TextDelta`, `ReasoningDelta`", "r", 'src/inference/open_responses.rs:118: "response.output_text.delta" => text("delta").map(InferenceEvent::TextDelta).into_iter().collect(),'],
+        ["runner", "session", "`Inference(event)`", "e", 'src/engine/turn.rs:200: self.emit(EngineEvent::Inference { conversation_id: self.conversation_id, event: event.clone() });'],
+      ]},
+      ["llm", "provider", "`response.output_item.done`", "r", 'src/inference/open_responses.rs:143: "response.output_item.done" => match self.payload(&event["item"]) {'],
+      ["provider", "runner", "`ItemCompleted(message)`", "r", 'src/inference/open_responses.rs:146: vec![InferenceEvent::ItemCompleted(payload)]'],
+      ["runner", "store", "`append(…)`", 'src/engine/turn.rs:304: self.engine.store.append(&item)?;'],
+      ["runner", "session", "`ItemAdded`", "e", 'src/engine/turn.rs:305: self.emit(EngineEvent::ItemAdded(item));'],
+      ["llm", "provider", "`response.completed`", "r", 'src/inference/open_responses.rs:150: "response.completed" => {'],
+      ["provider", "runner", "`Usage`, `Finished(EndTurn)`", "r", 'src/inference/open_responses.rs:152: usage(&event["response"]).into_iter().chain([InferenceEvent::Finished(stop)]).collect()'],
+      ["runner", "store", "`finish_turn(Completed)`", 'src/engine/turn.rs:91: let _ = store.finish_turn(self.turn.id, TurnStatus::Completed, Some(&stop), usage, None);'],
+      ["runner", "session", "`TurnFinished(Completed)`", "e", 'src/engine/turn.rs:104: self.emit(EngineEvent::TurnFinished {'],
+      ["runner", "engine", "`turn_ended(id)`: free it, start what's queued", "a", 'src/engine.rs:374: engine.turn_ended(conversation_id).await;'],
+    ],
+    notes: ["Stateless towards providers: every request is rebuilt from the database, with <code>store: false</code>. serde_json's maps are sorted, so the same history encodes to the same bytes, which keeps prompt caches warm.",
+            "A turn makes at most 40 requests."] },
+
+  { group: "Turns", id: "tools", title: "A tool round",
+    summary: "When the answer calls tools, the runner runs them in order, stores each result, and asks the model again with the results in the history.",
+    participants: ["session", "runner", "store", "registry", "tool", "provider"],
+    steps: [
+      ["provider", "runner", "`ItemCompleted(tool call)`", "r", 'src/inference/open_responses.rs:146: vec![InferenceEvent::ItemCompleted(payload)]'],
+      ["runner", "store", "`append(call)`", 'src/engine/turn.rs:304: self.engine.store.append(&item)?;'],
+      ["runner", "session", "`ItemAdded`: `$ command`, `• Search…`", "e", 'src/engine/turn.rs:305: self.emit(EngineEvent::ItemAdded(item));'],
+      { loop: "each call, in order", steps: [
+        ["runner", "registry", "`tool(name)`, `policy(tool)` → allow", 'src/engine/turn.rs:262: match self.registry.policy(tool) {'],
+        ["runner", "tool", "`run(arguments, context)`", 'src/engine/turn.rs:296: match tool.run(&call.arguments, &context).await {'],
+        ["tool", "runner", "`ToolOutput`, capped at 30 000 characters", "r", 'src/engine/turn.rs:297: Ok(output) => cap(output, self.limits.max_tool_output_characters),'],
+        ["runner", "store", "`append(ToolResult)`", 'src/engine/turn.rs:239: self.append(Payload::ToolResult(ToolResult {'],
+        ["runner", "session", "`ItemAdded`, `ToolFinished`", "e", 'src/engine/turn.rs:247: self.emit(EngineEvent::ToolFinished { conversation_id: self.conversation_id, call: call.clone(), output });'],
+      ]},
+      ["runner", "store", "`items(id)`", 'src/engine/turn.rs:118: let mut items = self.engine.store.items(self.conversation_id)?;'],
+      ["runner", "provider", "`stream(request)`, the results included", 'src/engine/turn.rs:199: .stream(request, |event| {'],
+    ],
+    notes: ["A tool's error is a result the model reads, not a failed turn.",
+            "The same call with the same arguments a fourth time in one turn gets an error instead of running.",
+            "Calls run one at a time. Kuri runs consecutive read-only calls concurrently; the built-in read-only tools here answer at once, so there's nothing to gain."] },
+
+  { group: "Turns", id: "approval", title: "Approval",
+    summary: "A tool whose policy is ask waits for a yes before it runs. The turn is marked as awaiting input meanwhile, and the session asks.",
+    participants: ["session", "engine", "runner", "registry", "broker", "store", "tool"],
+    steps: [
+      ["runner", "registry", "`policy(tool)` → ask", 'src/engine/turn.rs:262: match self.registry.policy(tool) {'],
+      ["runner", "broker", "`interaction.approve(request)`", 'src/engine/turn.rs:271: match self.interaction.approve(request).await {'],
+      ["broker", "store", "`set_turn_status(AwaitingInput)`", 'src/interaction.rs:141: self.store.set_turn_status(self.turn_id, TurnStatus::AwaitingInput)?;'],
+      ["broker", "session", "`InputRequested(Approval)`", "e", 'src/interaction.rs:96: self.emitter.emit(EngineEvent::InputRequested(request));'],
+      { note: "see An approval in a session", over: "session", ref: 'src/cli/session.rs:762: InputKind::Approval(approval) => {' },
+      ["session", "engine", "`respond(id, Approved(…))`", 'src/cli/session.rs:808: self.engine.respond(asked.id, InputResponse::Approved(is_yes(text)));'],
+      ["engine", "broker", "`respond(…)`", 'src/engine.rs:326: self.broker.respond(request_id, response);'],
+      ["broker", "session", "`InputResolved`", "e", 'src/interaction.rs:86: self.emitter.emit(EngineEvent::InputResolved(id));'],
+      ["broker", "store", "`set_turn_status(Running)`", 'src/interaction.rs:143: self.store.set_turn_status(self.turn_id, TurnStatus::Running)?;'],
+      ["broker", "runner", "true / false", "r", 'src/interaction.rs:137: Ok(matches!(self.waiting(InputKind::Approval(request)).await?, InputResponse::Approved(true)))'],
+      { alt: [
+        ["allowed", [["runner", "tool", "`run(…)`", 'src/engine/turn.rs:296: match tool.run(&call.arguments, &context).await {']]],
+        ["declined", [["runner", "runner", "error result: “The user declined this call.”", 'src/engine/turn.rs:273: Ok(false) => return ToolOutput::error("The user declined this call."),']]],
+      ]},
+    ],
+    notes: ["Policies are <code>tools</code> in config.json, by name or glob: allow, ask or deny. Without one, every tool runs: the shell is sandboxed.",
+            "A denied tool isn't offered to the model at all."] },
+
+  { group: "Turns", id: "clarify", title: "Clarify",
+    summary: "The clarify tool asks you questions, with suggested answers, and the turn waits. Your answers are its result.",
+    participants: ["session", "engine", "runner", "clarify", "broker", "store"],
+    steps: [
+      ["runner", "clarify", "`run({ questions })`", 'src/engine/turn.rs:296: match tool.run(&call.arguments, &context).await {'],
+      ["clarify", "broker", "`interaction.clarify(request)`", 'src/tools/clarify.rs:47: let answers = context.interaction.clarify(request.clone()).await?;'],
+      ["broker", "store", "`set_turn_status(AwaitingInput)`", 'src/interaction.rs:141: self.store.set_turn_status(self.turn_id, TurnStatus::AwaitingInput)?;'],
+      ["broker", "session", "`InputRequested(Clarify)`", "e", 'src/interaction.rs:96: self.emitter.emit(EngineEvent::InputRequested(request));'],
+      { note: "one question at a time; a number\npicks an offered answer", over: "session", ref: 'src/cli/session.rs:812: self.answers.insert(question.id.clone(), choice(text, &question.options));' },
+      ["session", "engine", "`respond(id, Answers(…))`", 'src/cli/session.rs:818: self.engine.respond(asked.id, InputResponse::Answers(std::mem::take(&mut self.answers)));'],
+      ["engine", "broker", "`respond(…)`", 'src/engine.rs:326: self.broker.respond(request_id, response);'],
+      ["broker", "session", "`InputResolved`", "e", 'src/interaction.rs:86: self.emitter.emit(EngineEvent::InputResolved(id));'],
+      ["broker", "store", "`set_turn_status(Running)`", 'src/interaction.rs:143: self.store.set_turn_status(self.turn_id, TurnStatus::Running)?;'],
+      ["broker", "clarify", "answers by question id", "r", 'src/interaction.rs:130: InputResponse::Answers(answers) => Ok(answers),'],
+      ["clarify", "runner", "each question with its answer", "r", 'src/tools/clarify.rs:56: Ok(ToolOutput::new(lines.join("\\n\\n")))'],
+    ],
+    notes: ["Small models often get the format wrong: questions as a JSON string, options as objects, no ids. The meaning is clear, so the tool takes it.",
+            "Ctrl-D answers nothing to every question, so the turn can end."] },
+
+  { group: "Turns", id: "cancel", title: "Cancel",
+    summary: "Stopping a turn drops it: the runner's future is dropped at its next await, and guards undo what was half done as they go.",
+    participants: ["user", "tty", "session", "engine", "runner", "broker", "sandbox", "docker", "store"],
+    steps: [
+      ["user", "session", "Ctrl-C", "a", 'src/cli/session.rs:247: if !shell_running.load(Ordering::Relaxed) && feed.send(Input::Interrupt).is_err() {'],
+      ["session", "engine", "`cancel(id)`", 'src/cli/session.rs:448: self.engine.cancel(id);'],
+      ["engine", "runner", "`token.cancel()`", 'src/engine.rs:321: token.cancel();'],
+      ["runner", "runner", "`select!` drops the turn at its next await", 'src/engine/turn.rs:86: _ = cancel.cancelled() => Err(Error::Cancelled),'],
+      { alt: [
+        ["streaming", [["runner", "runner", "the request is dropped, and its connection", 'src/engine/turn.rs:85: result = self.run_loop(&mut usage) => result,']]],
+        ["waiting for you", [["broker", "session", "`Withdraw` drops: `InputResolved`", "e", 'src/interaction.rs:113: self.broker.emitter.emit(EngineEvent::InputResolved(self.id));']]],
+        ["running a command", [["sandbox", "docker", "`KillOnDrop`: `kill -KILL -<group>`\nin the container", "a", 'src/sandbox.rs:468: runtime.spawn(async move { kill(&container, &group_file).await });']]],
+        ["summarising", [["runner", "session", "`Compacting` drops: `Compacting(false)`", "e", 'src/engine/turn.rs:330: self.engine.emitter.emit(EngineEvent::Compacting { conversation_id: self.conversation_id, active: false });']]],
+      ]},
+      ["runner", "store", "`finish_turn(Cancelled)`", 'src/engine/turn.rs:95: let _ = store.finish_turn(self.turn.id, TurnStatus::Cancelled, Some(&StopReason::Cancelled), usage, None);'],
+      ["runner", "session", "`TurnFinished(Cancelled)`", "e", 'src/engine/turn.rs:104: self.emit(EngineEvent::TurnFinished {'],
+      ["session", "tty", "Stopped.", 'src/cli/session.rs:740: self.note("Stopped.");'],
+    ],
+    notes: ["Decision 0002: every await is a place a turn can stop, so stopping needs no checks in the loop, only guards that clean up when dropped.",
+            "What was already stored stays. A tool call left without a result gets “Interrupted before completing.” in the next request: providers refuse dangling calls."] },
+
+  { group: "Turns", id: "queue", title: "Queueing a message",
+    summary: "A message sent during a turn waits in a queue and joins the turn at its next step, so you can redirect it without stopping it.",
+    participants: ["user", "session", "engine", "runner", "store"],
+    steps: [
+      ["user", "session", "a message, during a turn", 'src/cli/session.rs:489: self.submit(text).await;'],
+      ["session", "engine", "`send(text, id)`", 'src/cli/session.rs:497: self.engine.send(text, id).await.map(|()| busy).map_err(Failure::from)'],
+      ["engine", "engine", "busy → append to the queue", 'src/engine.rs:277: queue.push(QueuedMessage { id: Uuid::new_v4(), text: text.into() });'],
+      ["engine", "session", "`QueueChanged([text])`", "e", 'src/engine.rs:280: self.emitter.emit(EngineEvent::QueueChanged { conversation_id, queue });'],
+      ["session", "session", "“Queued: it joins the turn at its next step.”", 'src/cli/session.rs:502: Ok(true) => self.note("Queued: it joins the turn at its next step."),'],
+      { note: "the next step: before each request, and\nwhen the answer would end the turn", over: "runner", ref: 'src/engine/turn.rs:165: if !self.deliver_queued()? {' },
+      ["runner", "engine", "`take_queued(id)`", 'src/engine/turn.rs:179: let texts = self.engine.take_queued(self.conversation_id);'],
+      ["engine", "session", "`QueueChanged([])`", "e", 'src/engine.rs:478: self.emitter.emit(EngineEvent::QueueChanged { conversation_id, queue: Vec::new() });'],
+      ["engine", "runner", "texts", "r", 'src/engine.rs:479: queue.into_iter().map(|message| message.text).collect()'],
+      ["runner", "store", "`append(user message)`", 'src/engine/turn.rs:181: self.append(Payload::Message(crate::core::Message::user(text)))?;'],
+      ["runner", "session", "`ItemAdded`", "e", 'src/engine/turn.rs:305: self.emit(EngineEvent::ItemAdded(item));'],
+      ["runner", "runner", "the next request includes it", 'src/engine/turn.rs:119: let mut request = self.request(&items, &self.choices[active]);'],
+    ],
+    notes: ["Never between a tool call and its result: providers refuse a history that splits them.",
+            "A message queued too late to join, or before Ctrl-C (probably a redirection), starts the next turn as this one ends."] },
+
+  { group: "Turns", id: "fallback", title: "Falling back to another model",
+    summary: "A model can list fallbacks in config.json. When a request fails before producing anything, the next one takes over the rest of the turn.",
+    participants: ["session", "engine", "runner", "provider", "llm"],
+    steps: [
+      ["engine", "runner", "`choices`: the model, then its `fallbacks`,\neach with its provider, settings and instructions", 'src/engine.rs:454: choices.push(choice(&fallback, provider));'],
+      ["runner", "provider", "`stream(request)`, the conversation's model", 'src/engine/turn.rs:145: match self.stream(&request, &self.choices[active], usage, &mut produced).await {'],
+      ["provider", "llm", "`POST /responses`", 'src/inference.rs:179: let mut response = request.send().await.map_err(|error| translate(error, url, false))?;'],
+      ["llm", "provider", "unreachable, or an error status", "r", 'src/inference.rs:180: check(&mut response).await?;'],
+      ["provider", "runner", "`Err`, nothing stored yet", "r", 'src/engine/turn.rs:149: Err(error) if !produced && active + 1 < self.choices.len() => {'],
+      ["runner", "session", "`ModelFallback(from, to, reason)`", "e", 'src/engine/turn.rs:151: self.emit(EngineEvent::ModelFallback {'],
+      ["runner", "provider", "`stream(request)`, the fallback's model,\nits settings and instructions", 'src/engine/turn.rs:157: request = self.request(&items, &self.choices[active]);'],
+      { note: "then as in A turn; later rounds of this turn\nstay with the fallback", over: ["runner", "provider"], ref: 'src/engine/turn.rs:119: let mut request = self.request(&items, &self.choices[active]);' },
+    ],
+    notes: ["Only a request that stored nothing can go elsewhere: it would be stored twice otherwise.",
+            "A fallback whose provider isn't configured is skipped."] },
+
+  { group: "Conversations", id: "chat-list", title: "Listing conversations",
+    summary: "/chat lists the most recent conversations with the first characters of their ids, which /chat open, /chat delete and kuri -r take.",
+    participants: ["user", "tty", "session", "commands", "store"],
+    steps: [
+      ["user", "session", "`/chat` or `/chat ls`", 'src/cli/session.rs:893: "/chat" => self.chat(argument),'],
+      ["session", "commands", "`recent(engine)`", 'src/cli/session.rs:981: let all = commands::recent(&self.engine)?;'],
+      ["commands", "store", "`conversations(false)`", 'src/cli/commands.rs:104: let mut all = engine.store.conversations(false)?;'],
+      ["commands", "session", "most recently active first", "r", 'src/cli/commands.rs:105: all.sort_by(|a, b| b.updated_at.total_cmp(&a.updated_at));'],
+      ["session", "store", "each one's folders", 'src/cli/session.rs:990: details.extend(self.engine.folders(conversation.id)?.iter().map(|folder| commands::display(&folder.path)));'],
+      ["session", "tty", "15 rows: ● the open one, id, title,\nwhen, folders; then how many older", 'src/cli/session.rs:987: for conversation in all.iter().take(CHAT_ROWS) {'],
+    ] },
+
+  { group: "Conversations", id: "chat-suggest", title: "Suggestions under the line",
+    summary: "While /chat open or /chat delete is typed, the conversations that match show under the line; one key puts the right id in.",
+    participants: ["user", "tty", "session", "editor", "commands", "store"],
+    steps: [
+      ["user", "editor", "types `/chat open rust`", "a", 'src/cli/line_editor.rs:199: pub fn feed(&mut self, bytes: &[u8]) -> Option<Action> {'],
+      ["editor", "editor", "`refresh_suggestions()`: at the prompt,\none line, the cursor at its end", 'src/cli/line_editor.rs:448: fn refresh_suggestions(&mut self) {'],
+      ["editor", "commands", "`chat_suggestions(line)`, through the\nsuggester the session gave it", 'src/cli/line_editor.rs:457: let mut offered = suggester(&line);'],
+      ["commands", "store", "`recent(engine)`", 'src/cli/commands.rs:163: recent(engine)'],
+      ["commands", "editor", "at most 4: the id starts with it,\nor the title has every word", "r", 'src/cli/commands.rs:168: conversation.id.to_string().starts_with(&query) || words.iter().all(|word| title.contains(word))'],
+      ["editor", "tty", "rows under the line, the first highlighted", 'src/cli/line_editor.rs:528: output += &self.suggestion_row(suggestion, index == self.selected, columns);'],
+      { opt: "Up, Down", steps: [
+        ["user", "editor", "moves the highlight", "a", 'src/cli/line_editor.rs:358: self.selected = if key == Key::Up { (self.selected + count - 1) % count } else { (self.selected + 1) % count };'],
+      ]},
+      { alt: [
+        ["Tab or →", [["editor", "editor", "`accept()`: the line becomes `/chat open <id>`", 'src/cli/line_editor.rs:438: fn accept(&mut self) {']]],
+        ["Return", [["editor", "session", "`Submit` with the highlighted one", 'src/cli/line_editor.rs:278: if let Some(suggestion) = self.suggestions.get(self.selected) {']]],
+      ]},
+    ],
+    notes: ["The editor knows nothing about conversations: the session hands it a function from the line to suggestions, and only /chat answers.",
+            "An accepted line offers nothing more until it changes."] },
+
+  { group: "Conversations", id: "chat-open", title: "Opening a conversation",
+    summary: "/chat open switches the session to another conversation, found by the start of its id.",
+    participants: ["user", "tty", "session", "commands", "store"],
+    steps: [
+      ["user", "session", "`/chat open <id>`", 'src/cli/session.rs:893: "/chat" => self.chat(argument),'],
+      ["session", "commands", "`find(prefix)`", 'src/cli/session.rs:947: let conversation = commands::find(&prefix, &self.engine)?;'],
+      ["commands", "store", "`conversations(true)`: those whose id starts so", 'src/cli/commands.rs:120: engine.store.conversations(true)?.into_iter().filter(|c| c.id.to_string().starts_with(prefix)).collect();'],
+      ["commands", "session", "the one; for none or several, an error", "r", 'src/cli/commands.rs:123: 1 => Ok(matches.remove(0)),'],
+      ["session", "tty", "a clean screen, the header, the last exchange", 'src/cli/session.rs:953: self.show_header(true);'],
+    ],
+    notes: ["Not during a turn: Ctrl-C first."] },
+
+  { group: "Conversations", id: "chat-delete", title: "Deleting a conversation",
+    summary: "/chat delete asks first; a yes removes the conversation, its container and its scratch folder.",
+    participants: ["user", "tty", "session", "engine", "sandbox", "store"],
+    steps: [
+      ["user", "session", "`/chat delete <id>`", 'src/cli/session.rs:893: "/chat" => self.chat(argument),'],
+      ["session", "tty", "`? Delete “…”? It can't be undone. [y/N]`", 'src/cli/session.rs:964: "{} Delete “{}”? It can\'t be undone. {}",'],
+      ["user", "session", "y, then Return", 'src/cli/session.rs:470: if is_yes(line.trim()) {'],
+      ["session", "engine", "`delete(id)`", 'src/cli/session.rs:1011: self.engine.delete(conversation.id).await?;'],
+      ["engine", "engine", "stop its turn, if one runs", 'src/engine.rs:258: self.cancel(conversation_id);'],
+      ["engine", "sandbox", "`stop(id)`", 'src/engine.rs:259: self.sandbox.stop(conversation_id).await;'],
+      ["engine", "engine", "remove its scratch folder", 'src/engine.rs:260: let _ = std::fs::remove_dir_all(self.home.scratch_folder(conversation_id));'],
+      ["engine", "store", "`delete_conversation(id)`", 'src/engine.rs:261: self.store.delete_conversation(conversation_id)?;'],
+      ["engine", "session", "`ConversationDeleted`", "e", 'src/engine.rs:262: self.emitter.emit(EngineEvent::ConversationDeleted(conversation_id));'],
+      ["session", "tty", "Deleted “…”.", 'src/cli/session.rs:1017: self.note(&format!("Deleted “{}”.", commands::title(&conversation)));'],
+    ],
+    notes: ["Deleting the open conversation leaves a new one in its place, with its folders and model, as /new does.",
+            "Anything but y or yes keeps it, and so does Ctrl-C. Attached folders are never touched."] },
+
+  { group: "Resuming and compacting", id: "resume", title: "Resuming a conversation",
+    summary: "-c picks up this folder's latest conversation; -r offers the recent ones, or opens one by id. The session starts with its last exchange on screen.",
+    participants: ["user", "tty", "main", "session", "commands", "store"],
+    steps: [
+      ["user", "main", "`kuri -c`, `kuri -r`, `kuri -r <id>`", 'src/main.rs:22: let code = run(std::env::args().skip(1).collect()).await;'],
+      ["main", "session", "`Session::new(…).run()`", 'src/main.rs:76: _ => Session::new(engine.clone(), invocation, prompt).run().await,'],
+      { alt: [
+        ["-c", [["session", "commands", "`latest(current folder)`", 'src/cli/session.rs:276: self.conversation = commands::latest(&commands::current(), &self.engine)?;']]],
+        ["-r <id>", [["session", "commands", "`find(prefix)`", 'src/cli/session.rs:287: Some(Resume::Id(prefix)) => self.conversation = Some(commands::find(&prefix, &self.engine)?),']]],
+        ["-r", [
+          ["session", "commands", "`pick()`", 'src/cli/session.rs:285: self.conversation = Some(commands::pick(&self.engine)?.ok_or(Failure::Cancelled)?);'],
+          ["commands", "tty", "the ten most recent; read a number", 'src/cli/commands.rs:147: let chosen = terminal::read_line().and_then(|line| line.trim().parse::<usize>().ok());'],
+        ]],
+      ]},
+      ["commands", "store", "conversations, most recent first", 'src/cli/commands.rs:104: let mut all = engine.store.conversations(false)?;'],
+      { opt: "-m provider/model", steps: [
+        ["session", "store", "the conversation's model changes", 'src/cli/session.rs:293: self.engine.update(conversation)?;'],
+      ]},
+      ["session", "tty", "the header, then “Continuing …”:\nthe last message and its answer", 'src/cli/session.rs:366: answer.line(&answer.style(&format!("Continuing “{}”", commands::title(conversation)), &[Style::Dim]));'],
+    ],
+    notes: ["-c looks for the latest conversation with this folder attached; with none, a new one starts, and says so.",
+            "Nothing resumes on its own: a turn a crash left running was marked failed at startup. A message, or /retry, carries on."] },
+
+  { group: "Resuming and compacting", id: "retry", title: "Retry",
+    summary: "/retry answers the last message again. Everything after that message (the previous answer, its tool calls, any summary made meanwhile) is deleted, the one time items leave the database, and a new turn starts from it.",
+    participants: ["user", "session", "engine", "store", "runner"],
+    steps: [
+      ["user", "session", "`/retry`", 'src/cli/session.rs:898: "/retry" => match self.conversation_id() {'],
+      ["session", "engine", "`retry(id)`", 'src/cli/session.rs:900: let result = self.engine.retry(id).await;'],
+      ["engine", "store", "`items(id)`: find the last user message", 'src/engine.rs:407: let items = self.store.items(conversation_id)?;'],
+      ["engine", "store", "`remove_items_after(message)`", 'src/engine.rs:415: let ids = self.store.remove_items_after(message.id, conversation_id)?;'],
+      ["engine", "session", "`ItemsRemoved`", "e", 'src/engine.rs:417: self.emitter.emit(EngineEvent::ItemsRemoved { conversation_id, ids });'],
+      ["engine", "store", "`begin_turn`", 'src/engine.rs:422: let turn = self.store.begin_turn(conversation_id, &model)?;'],
+      ["engine", "session", "`TurnStarted`", "e", 'src/engine.rs:423: self.emitter.emit(EngineEvent::TurnStarted(turn.clone()));'],
+      ["engine", "runner", "`tokio::spawn`, then as in A turn", "a", 'src/engine.rs:373: runner.run(token).await;'],
+    ],
+    notes: ["What the session offers when a model only thought and gave no answer (decision 0006).",
+            "The previous turn stays on record with its usage; only its items go.",
+            "Retry rewinds the conversation, not the disk: files the previous answer changed in attached folders stay changed."] },
+
+  { group: "Resuming and compacting", id: "compaction", title: "Automatic compaction",
+    summary: "Before each request the runner estimates its size. Past compactAt (75% by default) of the model's context window it summarizes the start of the conversation, keeping the latest exchange verbatim, then sends the summary plus what it doesn't cover.",
+    participants: ["session", "runner", "compactor", "store", "provider", "llm"],
+    steps: [
+      ["runner", "store", "`items(id)`", 'src/engine/turn.rs:118: let mut items = self.engine.store.items(self.conversation_id)?;'],
+      ["runner", "runner", "estimate > `compactAt` of `contextWindow`", 'src/engine/turn.rs:122: let over = compactor::request_tokens(&request) as f64 > window as f64 * self.limits.compaction_threshold;'],
+      ["runner", "compactor", "`cut(items, two thirds of compactAt)`", 'src/engine/turn.rs:125: && let Some(cut) = compactor::cut(&items, budget) {'],
+      ["compactor", "runner", "keep from the latest user message", "r", 'src/engine/compactor.rs:87: return fallback;'],
+      ["runner", "session", "`Compacting(true)`", "e", 'src/engine/turn.rs:323: engine.emitter.emit(EngineEvent::Compacting { conversation_id, active: true });'],
+      ["runner", "compactor", "`compact(items, cut)`", 'src/engine/turn.rs:129: .compact(&items, cut, self.conversation_id, Some(self.turn.id), &self.engine.store)'],
+      ["compactor", "provider", "`stream(…)`: the transcript as plain text, no tools", 'src/engine/compactor.rs:53: .stream(&request, |event| {'],
+      ["provider", "llm", "`POST /responses`", 'src/inference.rs:179: let mut response = request.send().await.map_err(|error| translate(error, url, false))?;'],
+      ["llm", "provider", "the summary", "r", 'src/inference/open_responses.rs:143: "response.output_item.done" => match self.payload(&event["item"]) {'],
+      ["provider", "compactor", "`ItemCompleted(message)`", "r", 'src/inference/open_responses.rs:146: vec![InferenceEvent::ItemCompleted(payload)]'],
+      ["compactor", "store", "`append(Compaction { summary, through_item_id })`", 'src/engine/compactor.rs:71: store.append(&item)?;'],
+      ["compactor", "runner", "the compaction item", "r", 'src/engine/compactor.rs:72: Ok(item)'],
+      ["runner", "session", "`ItemAdded`, `Compacting(false)`", "e", 'src/engine/turn.rs:133: self.emit(EngineEvent::ItemAdded(item));'],
+      ["runner", "provider", "`stream(request)`: the summary, then the kept items", 'src/engine/turn.rs:199: .stream(request, |event| {'],
+    ],
+    notes: ["The summary comes from <code>utilityModel</code> when one is set, otherwise from the conversation's model.",
+            "If the latest exchange alone is too big, only its tail is kept, never splitting a tool call from its result. If summarizing fails, the turn goes on uncompacted.",
+            "Storage stays append-only: the conversation keeps every item, only the model's view shrinks."] },
+
+  { group: "Resuming and compacting", id: "compact-now", title: "Compacting on demand",
+    summary: "/compact summarises now: the only way to compact when the model's contextWindow isn't set in config.json.",
+    participants: ["user", "tty", "session", "engine", "compactor", "store"],
+    steps: [
+      ["user", "session", "`/compact`", 'src/cli/session.rs:897: "/compact" => self.compact().await,'],
+      ["session", "engine", "`compact(id)`, awaited", 'src/cli/session.rs:1122: self.engine.compact(id).await?;'],
+      ["engine", "engine", "reserve the conversation, as a turn does", 'src/engine.rs:501: let token = self.reserve(conversation_id)?;'],
+      ["engine", "compactor", "`cut(items, usize::MAX)`", 'src/engine.rs:512: let cut = compactor::cut(&items, usize::MAX).ok_or_else(|| {'],
+      ["engine", "session", "`Compacting(true)`", "e", 'src/engine.rs:515: let _compacting = turn::Compacting::start(self, conversation_id);'],
+      ["engine", "compactor", "`compact(…)`, as in Automatic compaction", 'src/engine.rs:517: item = compactor.compact(&items, cut, conversation_id, None, &self.store) => item?,'],
+      ["compactor", "store", "`append(Compaction)`", 'src/engine/compactor.rs:71: store.append(&item)?;'],
+      ["engine", "session", "`ItemAdded`, `Compacting(false)`", "e", 'src/engine.rs:520: self.emitter.emit(EngineEvent::ItemAdded(item));'],
+      ["engine", "engine", "`turn_ended(id)`: free it, start what's queued", 'src/engine.rs:524: self.turn_ended(conversation_id).await;'],
+      ["session", "tty", "Summarised.", 'src/cli/session.rs:1123: self.note("Summarised.");'],
+    ],
+    notes: ["A conversation that's a single exchange has nothing to summarise yet."] },
+
+  { group: "Sandbox", id: "sandbox-setup", title: "Setting up the sandbox",
+    summary: "A one-time setup pulls the sandbox's image with Docker. Only then does the model get a shell.",
+    participants: ["user", "tty", "main", "commands", "engine", "sandbox", "docker", "ghcr"],
+    steps: [
+      ["user", "main", "`kuri sandbox setup`", 'src/main.rs:22: let code = run(std::env::args().skip(1).collect()).await;'],
+      ["main", "commands", "`sandbox(Setup)`", 'src/main.rs:75: Command::Sandbox(action) => commands::sandbox(action, &engine).await,'],
+      ["commands", "engine", "`events()`, then `set_up_sandbox()`", 'src/cli/commands.rs:80: let result = engine.set_up_sandbox().await;'],
+      ["engine", "sandbox", "`install()`", 'src/engine.rs:187: self.sandbox.install().await'],
+      ["sandbox", "commands", "`SandboxChanged(Installing)`: “Fetching <image>”", "e", 'src/sandbox.rs:217: self.set_status(SandboxStatus::Installing(format!("Fetching {image}")));'],
+      ["sandbox", "docker", "`docker pull --quiet <image>`", 'src/sandbox.rs:218: match docker(["pull", "--quiet", &image]).await {'],
+      ["docker", "ghcr", "pull `ghcr.io/haruno19/yakiguri-sandbox:1`"],
+      ["sandbox", "commands", "`SandboxChanged(Ready)`", "e", 'src/sandbox.rs:220: self.set_status(SandboxStatus::Ready);'],
+      ["commands", "tty", "Ready", 'src/cli/commands.rs:85: out.line("Ready");'],
+    ],
+    notes: ["At startup the engine only checks Docker and the image, without the network, and offers the shell once both are there.",
+            "The image is Yakiguri's own (<code>Sandbox/Dockerfile</code>): Python with tools and libraries for documents and data. <code>sandbox.image</code> in config.json picks another.",
+            "Docker needs your user in the <code>docker</code> group. Decision 0001 says why Docker."] },
+
+  { group: "Sandbox", id: "shell", title: "A shell command",
+    summary: "The shell tool runs a command in the conversation's container, starting it first if needed. The container sleeps between commands; each command is a docker exec.",
+    participants: ["session", "runner", "sandbox", "docker", "container"],
+    steps: [
+      ["runner", "sandbox", "`run_shell({ command, timeout_seconds })`", 'src/tools.rs:77: Tool::Shell(sandbox) => sandbox::run_shell(sandbox, arguments, context).await,'],
+      ["sandbox", "sandbox", "`plan(folders, scratch)`: the mounts", 'src/sandbox.rs:584: let mounts = plan(context.folders, &context.scratch);'],
+      { opt: "no container yet, or its folders changed", steps: [
+        ["sandbox", "docker", "remove the old one, if any", 'src/sandbox.rs:325: self.stop(conversation_id).await;'],
+        ["sandbox", "docker", "`docker run -d --network none --cpus --memory`\n`--user <you> --mount <folders> <image>`", 'src/sandbox.rs:359: docker(&args).await?;'],
+        ["docker", "container", "starts, and sleeps"],
+        ["sandbox", "session", "`SandboxContainer(running: true)`", "e", 'src/sandbox.rs:365: self.emitter.emit(EngineEvent::SandboxContainer { conversation_id, running: true });'],
+      ]},
+      ["sandbox", "docker", "`docker exec -w /work <name> setsid -w /bin/sh -c …`", 'src/sandbox.rs:288: .args(["exec", "-w", WORKDIR, "-e", "TERM=dumb", "-e", "LANG=C.UTF-8", &name])'],
+      ["docker", "container", "`/bin/sh -lc command`, its process group noted"],
+      { loop: "as it prints", steps: [
+        ["container", "sandbox", "stdout and stderr, in whole characters", "r", 'src/sandbox.rs:301: tokio::join!(pump(stdout, &buffer, on_output), pump(stderr, &buffer, on_output));'],
+        ["runner", "session", "`ToolOutput(text)`", "e", 'src/engine/turn.rs:280: self.emit(EngineEvent::ToolOutput {'],
+      ]},
+      { alt: [
+        ["it exits", [["container", "sandbox", "exit code", "r", 'src/sandbox.rs:305: Ok(status) => (status.ok().and_then(|status| status.code()), false),']]],
+        ["past the timeout", [["sandbox", "docker", "`kill -KILL -<group>` in the container", 'src/sandbox.rs:307: kill(&name, &group_file).await;']]],
+      ]},
+      ["sandbox", "sandbox", "reset the idle timer", 'src/sandbox.rs:312: self.touch(conversation_id);'],
+      ["sandbox", "runner", "“Exit code N.” and the output, start and end kept", "r", 'src/sandbox.rs:588: Ok(shell_output(&result, timeout))'],
+    ],
+    notes: ["Killing <code>docker exec</code> alone would leave the command running in the container: <code>setsid</code> gives it a process group of its own, whose id goes to a file, and a timeout or Ctrl-C kills the group.",
+            "The container runs as you, so files it writes in your folders stay yours, and it has no network.",
+            "After <code>idleMinutes</code> without a command the container is removed; the folders it mounted are untouched."] },
+
+  { group: "Sandbox", id: "folders", title: "Attaching a folder",
+    summary: "The folders attached to a conversation are what /work is in its container. A new conversation gets the current folder; /folders changes them.",
+    participants: ["user", "session", "engine", "store", "sandbox"],
+    steps: [
+      ["user", "session", "`/folders add [--read-only] <path>`", 'src/cli/session.rs:896: "/folders" => self.folders(argument).await,'],
+      ["session", "session", "resolve the path: `..` by name, links kept", 'src/cli/session.rs:1091: let resolved = commands::resolve(path)?;'],
+      { alt: [
+        ["no conversation yet", [["session", "session", "kept for the first message", 'src/cli/session.rs:1109: None => self.new_folders = folders.clone(),']]],
+        ["a conversation", [["session", "engine", "`set_folders(folders, id)`", 'src/cli/session.rs:1108: Some(id) => self.engine.set_folders(folders.clone(), id).await?,']]],
+      ]},
+      ["engine", "store", "`set_folders(…)`", 'src/engine.rs:197: self.store.set_folders(&folders, conversation_id)?;'],
+      ["engine", "sandbox", "`stop(id)`: remounted on the next command", 'src/engine.rs:198: self.sandbox.stop(conversation_id).await;'],
+      ["engine", "session", "`FoldersChanged`", "e", 'src/engine.rs:199: self.emitter.emit(EngineEvent::FoldersChanged { conversation_id, folders });'],
+    ],
+    notes: ["A new conversation gets the current folder, read-write, unless it's your whole home folder or disk. <code>--add</code>, <code>--read-only</code> and <code>--no-folder</code> change that.",
+            "One folder is /work; several are /work/&lt;name&gt;; none means a scratch folder for the conversation.",
+            "Each request's instructions say which folder is mounted where, and which are read-only."] },
+
+  { group: "Configuration", id: "reload", title: "Reading config.json",
+    summary: "There's no file watcher: config.json is read again before each turn, so an edit applies from the next message.",
+    participants: ["user", "texteditor", "disk", "session", "engine", "config", "sandbox"],
+    steps: [
+      ["user", "texteditor", "edits config.json"],
+      ["texteditor", "disk", "saves it"],
+      ["session", "engine", "`send(…)`: a turn starts", 'src/cli/session.rs:497: self.engine.send(text, id).await.map(|()| busy).map_err(Failure::from)'],
+      ["engine", "config", "`Config::load(home)`", 'src/engine.rs:134: match Config::load(&self.home) {'],
+      ["config", "disk", "read, parse as JSON5", 'src/config.rs:123: Config::parse(&std::fs::read_to_string(&path)?)'],
+      { alt: [
+        ["invalid", [
+          ["config", "engine", "error", "r", 'src/config.rs:123: Config::parse(&std::fs::read_to_string(&path)?)'],
+          ["engine", "session", "`ConfigFailed(message)`", "e", 'src/engine.rs:144: Err(error) => self.emitter.emit(EngineEvent::ConfigFailed(error.to_string())),'],
+        ]],
+        ["unchanged", [["engine", "engine", "nothing to do", 'src/engine.rs:136: if config == self.config() {']]],
+        ["changed", [
+          ["engine", "engine", "the new config takes over", 'src/engine.rs:140: self.lock().config = config;'],
+          ["engine", "sandbox", "`update(settings)`: containers restart if\nthe image, CPUs or memory changed", 'src/engine.rs:141: self.sandbox.update(settings).await;'],
+          ["engine", "session", "`ConfigReloaded`", "e", 'src/engine.rs:142: self.emitter.emit(EngineEvent::ConfigReloaded);'],
+        ]],
+      ]},
+    ],
+    notes: ["An invalid file changes nothing: the previous configuration stays, and the session shows the error.",
+            "Providers are made from the config each time one is needed, so a new <code>baseURL</code> or <code>apiKey</code> applies at once.",
+            "Yakiguri reads config.json and never writes it, except the template on the first run (decision 0004)."] },
+
+  { group: "Configuration", id: "models", title: "Listing models",
+    summary: "/model and kuri models list the models declared in config.json, then what providers with discoverModels: true serve now.",
+    participants: ["user", "tty", "session", "engine", "llm"],
+    steps: [
+      ["user", "session", "`/model`", 'src/cli/session.rs:894: "/model" => self.model(argument).await,'],
+      ["session", "engine", "`models()`", 'src/cli/session.rs:1038: let models = self.engine.models().await;'],
+      ["engine", "engine", "the models declared in config.json", 'src/engine.rs:159: let mut models = config.declared_models();'],
+      { loop: "each provider with discoverModels: true", steps: [
+        ["engine", "llm", "`GET /models`, 3 s at most", 'src/engine.rs:161: let listed = tokio::time::timeout(DISCOVERY_TIMEOUT, inference::discover_models(name, provider, &self.client));'],
+        ["llm", "engine", "`{ data: [{ id }] }`", "r", 'src/inference.rs:69: let mut ids: Vec<String> = list["data"]'],
+      ]},
+      ["session", "tty", "● the current one, ○ the others", 'src/cli/session.rs:1044: answer.line(&answer.style(&format!("● {model}"), &[Style::Bold]));'],
+      { opt: "/model provider/model", steps: [
+        ["session", "engine", "`update(conversation)` with the model", 'src/cli/session.rs:1057: self.engine.update(conversation)?;'],
+      ]},
+    ],
+    notes: ["An offline provider adds nothing, and holds the list up for 3 seconds at most.",
+            "<code>kuri models</code> prints the same list, the default marked."] },
+
+  { group: "Command line", id: "cli-session", title: "A kuri session",
+    summary: "Typed keys, engine events and signals reach the session as one stream, handled in order, so nothing races.",
+    participants: ["user", "tty", "main", "session", "reader", "editor", "engine"],
+    steps: [
+      ["user", "main", "`kuri [options] [prompt]`", 'src/main.rs:22: let code = run(std::env::args().skip(1).collect()).await;'],
+      ["main", "engine", "`Engine::open(…)`: see Startup", 'src/main.rs:66: let engine = match kuri::Engine::open(kuri::config::Home::resolve()).await {'],
+      ["main", "session", "`Session::new(…).run()`", 'src/main.rs:76: _ => Session::new(engine.clone(), invocation, prompt).run().await,'],
+      ["session", "engine", "`events()`, before anything starts", 'src/cli/session.rs:125: let events = Some(engine.events());'],
+      ["session", "tty", "a clean screen, the header (the burr, beside\nthe version, model and folders)", 'src/cli/session.rs:195: self.show_header(true);'],
+      ["session", "reader", "`InputReader::start(…)`: a thread reading stdin", 'src/cli/session.rs:205: self.reader = Some(InputReader::start(move |typed| {'],
+      ["session", "tty", "raw mode: keys reach kuri unechoed", 'src/cli/session.rs:1277: reader.switch_to(Mode::Keys, terminal::raw_keys);'],
+      ["session", "editor", "`begin(›)`", 'src/cli/session.rs:1278: editor.begin(prompt, commands);'],
+      { loop: "each key", steps: [
+        ["tty", "reader", "bytes", "a", 'src/cli/terminal.rs:318: std::thread::spawn(move || read(&shared, send));'],
+        ["reader", "session", "`Input::Keys(bytes)`", "a", 'src/cli/session.rs:208: Typed::Keys(keys) => Input::Keys(keys),'],
+        ["session", "editor", "`feed(bytes)`: edit, redraw;\na command is bold, chestnut once known", 'src/cli/session.rs:404: let Some(action) = self.editor.as_mut().and_then(|editor| editor.feed(&keys)) else { return };'],
+      ]},
+      ["editor", "session", "Return: `Submit(line)`", "r", 'src/cli/line_editor.rs:287: return Some(Action::Submit(line));'],
+      ["session", "tty", "line mode again, for the turn", 'src/cli/session.rs:405: self.stop_listening();'],
+      { opt: "the first message", steps: [
+        ["session", "engine", "`new_conversation(model)`, `set_folders(…)`", 'src/cli/session.rs:526: let created = self.engine.new_conversation(self.new_model.clone())?;'],
+      ]},
+      ["session", "engine", "`send(text, id)`: see A turn", 'src/cli/session.rs:497: self.engine.send(text, id).await.map(|()| busy).map_err(Failure::from)'],
+      ["engine", "session", "`Inference`, `ItemAdded`, `ToolOutput`", "e", 'src/cli/session.rs:171: if feed.send(Input::Event(event)).is_err() {'],
+      ["session", "tty", "the answer as it streams; `$ command`\nwith its first lines of output", 'src/cli/session.rs:585: self.answer.write(&text);'],
+      ["engine", "session", "`TurnFinished`, then `›` again", "e", 'src/engine/turn.rs:104: self.emit(EngineEvent::TurnFinished {'],
+      ["editor", "session", "Ctrl-D on an empty line: `EndOfInput`", "r", 'src/cli/session.rs:409: Action::EndOfInput => self.end_of_input(),'],
+      ["main", "engine", "`shutdown()`", 'src/main.rs:78: engine.shutdown().await;'],
+    ],
+    notes: ["The conversation is made with the first message, so a session left without one leaves nothing behind.",
+            "The terminal is in raw mode only while kuri waits for input: during a turn it edits and echoes lines itself, and a line typed then is queued.",
+            "An event that arrives while the prompt is up hides it, writes its output where it was, and draws it again below.",
+            "Ctrl-D during a turn lets it finish first; Ctrl-C stops it (see Ctrl-C in kuri)."] },
+
+  { group: "Command line", id: "cli-print", title: "kuri -p",
+    summary: "One turn, for scripts and pipes: the answer goes to stdout and nothing else does. Activity goes to stderr, and only when it's a terminal. The exit code says how the turn ended.",
+    participants: ["user", "tty", "main", "session", "engine", "broker"],
+    steps: [
+      ["user", "main", "`kuri -p <prompt>`, stdin maybe piped", 'src/main.rs:22: let code = run(std::env::args().skip(1).collect()).await;'],
+      ["main", "tty", "read piped stdin to its end, add it to the prompt", 'src/main.rs:53: if !terminal::stdin_is_terminal() && std::io::stdin().read_to_string(&mut piped).is_ok() && !piped.trim().is_empty() {'],
+      ["main", "engine", "`Engine::open(…)`", 'src/main.rs:66: let engine = match kuri::Engine::open(kuri::config::Home::resolve()).await {'],
+      ["session", "engine", "`send(prompt, id)`", 'src/cli/session.rs:497: self.engine.send(text, id).await.map(|()| busy).map_err(Failure::from)'],
+      ["engine", "session", "`Inference(TextDelta)`", "e", 'src/engine/turn.rs:200: self.emit(EngineEvent::Inference { conversation_id: self.conversation_id, event: event.clone() });'],
+      ["session", "tty", "the answer, on stdout", 'src/cli/session.rs:585: self.answer.write(&text);'],
+      { opt: "a tool whose policy is ask", steps: [
+        ["broker", "session", "`InputRequested(Approval)`", "e", 'src/interaction.rs:96: self.emitter.emit(EngineEvent::InputRequested(request));'],
+        { alt: [
+          ["a terminal", [["session", "tty", "`Allow …? [y/N]` on /dev/tty, on a thread\nof its own so Ctrl-C still gets through", 'src/cli/session.rs:839: let reply = tty::ask(&format!("Allow {}? [y/N] ", describe(approval))).unwrap_or_default();']]],
+          ["none", [["session", "session", "decline, and say so on stderr", 'src/cli/session.rs:829: if !tty::is_available() {']]],
+        ]},
+        ["session", "engine", "`respond(id, Approved(…))`", 'src/cli/session.rs:860: engine.respond(asked.id, response);'],
+      ]},
+      ["engine", "session", "`TurnFinished(outcome)`", "e", 'src/engine/turn.rs:104: self.emit(EngineEvent::TurnFinished {'],
+      ["session", "main", "exit code: 0 answered, 1 failed or no answer,\n130 stopped", "r", 'src/cli/session.rs:742: self.exit_code = 130;'],
+      ["main", "engine", "`shutdown()`", 'src/main.rs:78: engine.shutdown().await;'],
+    ],
+    notes: ["A turn whose model only thought exits 1, and says so on stderr (decision 0006).",
+            "There's no flag to approve everything; policies live in config.json."] },
+
+  { group: "Command line", id: "cli-approval", title: "An approval in a session",
+    summary: "The approval is asked as a line: the next typed line answers it instead of being sent.",
+    participants: ["tty", "session", "editor", "engine", "broker", "runner"],
+    steps: [
+      ["runner", "broker", "`approve(request)`", 'src/engine/turn.rs:271: match self.interaction.approve(request).await {'],
+      ["broker", "session", "`InputRequested(Approval)`", "e", 'src/interaction.rs:96: self.emitter.emit(EngineEvent::InputRequested(request));'],
+      ["session", "tty", "`? Allow running ‘…’? [y/N]`", 'src/cli/session.rs:764: "{} Allow {}? {}",'],
+      ["session", "editor", "`begin(  ›)`, without command styling", 'src/cli/session.rs:772: self.listen_for_answer();'],
+      ["editor", "session", "y or n, then Return", "r", 'src/cli/line_editor.rs:287: return Some(Action::Submit(line));'],
+      ["session", "session", "`answer_question(line)`", 'src/cli/session.rs:466: self.answer_question(line);'],
+      ["session", "engine", "`respond(id, Approved(…))`", 'src/cli/session.rs:808: self.engine.respond(asked.id, InputResponse::Approved(is_yes(text)));'],
+      ["engine", "broker", "`respond(…)`", 'src/engine.rs:326: self.broker.respond(request_id, response);'],
+      ["broker", "runner", "resumes the call", "r", 'src/interaction.rs:87: let _ = sender.send(response);'],
+    ],
+    notes: ["A clarify question works the same way, one question at a time: a number picks an offered answer, anything else is the answer as typed.",
+            "Anything but y or yes declines, and so does Ctrl-D."] },
+
+  { group: "Command line", id: "cli-interrupt", title: "Ctrl-C in kuri",
+    summary: "Ctrl-C stops the running turn; at the prompt it clears what's typed, or, with nothing typed, reminds you that Ctrl-D quits.",
+    participants: ["user", "tty", "session", "editor", "engine", "runner"],
+    steps: [
+      { alt: [
+        ["during a turn", [["user", "session", "Ctrl-C: SIGINT, watched by tokio", "a", 'src/cli/session.rs:247: if !shell_running.load(Ordering::Relaxed) && feed.send(Input::Interrupt).is_err() {']]],
+        ["at a prompt", [
+          ["user", "editor", "Ctrl-C: a key, in raw mode", "a", 'src/cli/line_editor.rs:290: 0x03 => {'],
+          ["editor", "session", "nothing typed: `Interrupt`", "r", 'src/cli/session.rs:408: Action::Interrupt => self.interrupt(),'],
+        ]],
+      ]},
+      { alt: [
+        ["a turn running", [
+          ["session", "engine", "`cancel(id)`", 'src/cli/session.rs:448: self.engine.cancel(id);'],
+          ["engine", "runner", "`token.cancel()`: see Cancel", 'src/engine.rs:321: token.cancel();'],
+          ["runner", "session", "`TurnFinished(Cancelled)`", "e", 'src/engine/turn.rs:104: self.emit(EngineEvent::TurnFinished {'],
+          ["session", "tty", "Stopped.", 'src/cli/session.rs:740: self.note("Stopped.");'],
+        ]],
+        ["waiting for a message", [["session", "tty", "Ctrl-D quits.", 'src/cli/session.rs:458: self.note("Ctrl-D quits.");']]],
+      ]},
+    ],
+    notes: ["SIGINT is handled, so it never kills the process mid-write. A second Ctrl-C while the first is still stopping leaves at once, with exit code 130."] },
+
+  { group: "Command line", id: "cli-shell", title: "/shell in kuri",
+    summary: "A command in your own shell, in the session's folder, without a second terminal tab. It runs on the terminal itself, as a shell runs a foreground job, and nothing of it reaches the conversation.",
+    participants: ["user", "tty", "session", "reader", "shell"],
+    steps: [
+      ["user", "session", "`/shell <command>`", 'src/cli/session.rs:883: self.run_shell(command).await;'],
+      ["session", "reader", "`switch_to(Paused)`: the command gets the keys", 'src/cli/session.rs:1211: reader.switch_to(Mode::Paused, || {});'],
+      ["session", "shell", "`$SHELL -c command` in this folder,\nin kuri's process group", 'src/cli/terminal.rs:454: let status = tokio::process::Command::new(shell).arg("-c").arg(command).current_dir(directory).status().await.ok()?;'],
+      ["shell", "tty", "reads and writes the terminal directly"],
+      { opt: "Ctrl-C", steps: [
+        ["user", "shell", "SIGINT stops the command"],
+        ["user", "session", "SIGINT, dropped while the command runs", "a", 'src/cli/session.rs:247: if !shell_running.load(Ordering::Relaxed) && feed.send(Input::Interrupt).is_err() {'],
+      ]},
+      ["shell", "session", "exit status", "r", 'src/cli/session.rs:1214: let ending = terminal::run_in_foreground(&shell, command, &commands::current()).await;'],
+      ["session", "reader", "`switch_to(Lines)`", 'src/cli/session.rs:1217: reader.switch_to(Mode::Lines, || {});'],
+      ["session", "tty", "`✗ exit n` if it failed, then `›`", 'src/cli/session.rs:1224: Some(Ending::Exited(status)) if status != 0 => self.failure(&format!("exit {status}")),'],
+    ],
+    notes: ["The command stays in kuri's process group, so the terminal treats it as the foreground job: it can read keys, and Ctrl-C reaches it.",
+            "Engine events wait while the command runs, so a running turn's output can't land in the middle of the command's."] },
+];
+
+
+// ─── Renderer ────────────────────────────────────────────────────────────────
+const FONT = "12.5px ui-sans-serif, -apple-system, system-ui, sans-serif";
+const MONO = "11.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+const BOLD = "600 12.5px ui-sans-serif, -apple-system, system-ui, sans-serif";
+const SMALL = "10.5px ui-sans-serif, -apple-system, system-ui, sans-serif";
+const ctx = document.createElement("canvas").getContext("2d");
+
+const KIND = {
+  actor:    ["--actor-fill", "--actor-stroke", false],
+  ui:       ["--ui-fill", "--ui-stroke", false],
+  agent:    ["--agent-fill", "--agent-stroke", false],
+  module:   ["--mod-fill", "--mod-stroke", false],
+  external: ["--ext-fill", "--ext-stroke", true],
+};
+
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const segments = text => text.split("`").map((t, i) => ({ t, mono: i % 2 === 1 })).filter(s => s.t);
+function width(text, font = FONT) {
+  return segments(text).reduce((sum, s) => { ctx.font = s.mono ? MONO : font; return sum + ctx.measureText(s.t).width; }, 0);
+}
+function textSVG(text, x, y, anchor, cls, number) {
+  const prefix = number ? `<tspan class="t-num">${number}</tspan>` : "";
+  const spans = prefix + segments(text).map((s, i) => {
+    const gap = number && i === 0 ? ` dx="6"` : "";
+    return s.mono
+      ? `<tspan${gap} style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px">${esc(s.t)}</tspan>`
+      : `<tspan${gap}>${esc(s.t)}</tspan>`;
+  }).join("");
+  return `<text x="${x}" y="${y}" text-anchor="${anchor}" class="${cls}">${spans}</text>`;
+}
+
+const REF = /^(\S+\.rs):(\d+): (.*)$/;
+function parseMsg(step) {
+  const [from, to, label, ...rest] = step;
+  return { from, to, label, type: rest.find(r => !REF.test(r)) ?? "c", ref: rest.find(r => REF.test(r)) };
+}
+const NUM_W = 20;  // room for an arrow's number before its label
+
+function walk(steps, visit) {
+  for (const step of steps) {
+    if (Array.isArray(step)) visit({ msg: step });
+    else if (step.note) visit(step);
+    else if (step.loop || step.opt) walk(step.steps, visit);
+    else if (step.alt) step.alt.forEach(([, s]) => walk(s, visit));
+  }
+}
+
+function render(flow) {
+  const parts = flow.participants.map(id => {
+    const [label, sub, kind] = P[id];
+    return { id, label, sub, kind, w: Math.max(width(label, BOLD), sub ? width(sub, SMALL) : 0) + 22 };
+  });
+  const idx = Object.fromEntries(parts.map((p, i) => [p.id, i]));
+  const n = parts.length;
+  const gaps = parts.slice(0, -1).map((p, i) => (p.w + parts[i + 1].w) / 2 + 14);
+  let rightExtra = parts[n - 1].w / 2 + 10;
+
+  // Widen gaps until every label fits between its arrow's ends.
+  walk(flow.steps, step => {
+    if (step.msg) {
+      const [from, to, label] = step.msg;
+      const a = idx[from], b = idx[to];
+      if (a === undefined || b === undefined) throw new Error(`${flow.id}: unknown participant in ${step.msg}`);
+      const w = Math.max(...label.split("\n").map(l => width(l))) + 24 + NUM_W;
+      if (a === b) {
+        // Self-message labels may run over the next lifelines (they have a halo);
+        // only the last column needs room on its right.
+        if (a === n - 1) rightExtra = Math.max(rightExtra, w + 40);
+      } else {
+        const lo = Math.min(a, b), hi = Math.max(a, b);
+        const current = gaps.slice(lo, hi).reduce((x, y) => x + y, 0);
+        if (current < w) for (let k = lo; k < hi; k++) gaps[k] += (w - current) / (hi - lo);
+      }
+    } else if (step.note) {
+      const over = [].concat(step.over).map(id => idx[id]);
+      const w = Math.max(...step.note.split("\n").map(l => width(l))) + 24;
+      const lo = Math.min(...over), hi = Math.max(...over);
+      if (hi > lo) {
+        const current = gaps.slice(lo, hi).reduce((x, y) => x + y, 0) + 60;
+        if (current < w) for (let k = lo; k < hi; k++) gaps[k] += (w - current) / (hi - lo);
+      }
+    }
+  });
+
+  const margin = 16;
+  const x = [margin + parts[0].w / 2];
+  gaps.forEach((g, i) => x.push(x[i] + g));
+  const W = Math.ceil(x[n - 1] + rightExtra + margin);
+  const H0 = 42;
+
+  const back = [], front = [];
+  let y = H0 + 26, number = 0;
+  const left = 6, right = W - 6;
+
+  function message(step, depth) {
+    const { from, to, label, type } = parseMsg(step);
+    const a = x[idx[from]], b = x[idx[to]];
+    number += 1;
+    const cls = { c: "m-call", r: "m-ret", e: "m-event", a: "m-async" }[type];
+    const marker = { c: "call", r: "open", e: "event", a: "open" }[type];
+    const lines = label ? label.split("\n") : [];
+    if (from === to) {
+      front.push(`<path d="M${a},${y} h28 v16 h-26" class="${cls}" marker-end="url(#${flow.id}-${marker})"/>`);
+      lines.forEach((line, i) => front.push(textSVG(line, a + 36, y + 12 + i * 15, "start", `t-${type} halo`, i === 0 && number)));
+      y += 38 + Math.max(0, lines.length - 1) * 15;
+    } else {
+      y += Math.max(0, lines.length - 1) * 15;
+      const dir = b > a ? 1 : -1;
+      front.push(`<line x1="${a}" y1="${y}" x2="${b - dir * 2}" y2="${y}" class="${cls}" marker-end="url(#${flow.id}-${marker})"/>`);
+      lines.forEach((line, i) =>
+        front.push(textSVG(line, (a + b) / 2, y - 7 - (lines.length - 1 - i) * 15, "middle", `t-${type} halo`, i === 0 && number)));
+      y += 30;
+    }
+  }
+
+  function note(step) {
+    const over = [].concat(step.over).map(id => idx[id]);
+    const lines = step.note.split("\n");
+    const w = Math.max(...lines.map(l => width(l))) + 24;
+    const lo = Math.min(...over), hi = Math.max(...over);
+    let l = x[lo] - 30, r = x[hi] + 30;
+    if (r - l < w) { const c = (l + r) / 2; l = c - w / 2; r = c + w / 2; }
+    l = Math.max(l, left + 4); r = Math.min(r, right - 4);
+    const h = lines.length * 16 + 10;
+    front.push(`<rect x="${l}" y="${y - 12}" width="${r - l}" height="${h}" rx="6" class="note"/>`);
+    lines.forEach((line, i) => front.push(textSVG(line, (l + r) / 2, y + 4 + i * 16, "middle", "t-note")));
+    y += h + 10;
+  }
+
+  function frame(kind, label, depth, body) {
+    const inset = depth * 7;
+    const top = y - 18;
+    y += 16;
+    const tabW = width(kind, BOLD) + (label ? width(label) + 22 : 16);
+    const sections = body();
+    const bottom = y - 12;
+    back.push(`<rect x="${left + inset}" y="${top}" width="${right - left - 2 * inset}" height="${bottom - top}" rx="8" class="frame"/>`);
+    back.push(`<path d="M${left + inset},${top + 20} h${tabW} l6,-6 v-14" class="frame-tab"/>`);
+    back.push(`<text x="${left + inset + 8}" y="${top + 14}" class="t-frame"><tspan class="t-frame-kind">${kind}</tspan>${label ? `<tspan dx="6">${esc(label)}</tspan>` : ""}</text>`);
+    (sections || []).forEach(([sy, sl]) => {
+      back.push(`<line x1="${left + inset}" y1="${sy}" x2="${right - inset}" y2="${sy}" class="frame-split"/>`);
+      back.push(`<text x="${left + inset + 8}" y="${sy + 14}" class="t-frame">[${esc(sl)}]</text>`);
+    });
+    y += 8;
+  }
+
+  function steps(list, depth) {
+    for (const step of list) {
+      if (Array.isArray(step)) message(step, depth);
+      else if (step.note) note(step);
+      else if (step.loop) frame("loop", step.loop, depth, () => steps(step.steps, depth + 1));
+      else if (step.opt) frame("opt", step.opt, depth, () => steps(step.steps, depth + 1));
+      else if (step.alt) frame("alt", step.alt[0][0], depth, () => {
+        const splits = [];
+        step.alt.forEach(([label, s], i) => {
+          if (i > 0) { splits.push([y - 14, label]); y += 14; }
+          steps(s, depth + 1);
+        });
+        return splits;
+      });
+    }
+  }
+  steps(flow.steps, 0);
+
+  const bottomY = y + 4;
+  const lifelines = parts.map((p, i) => `<line x1="${x[i]}" y1="${H0}" x2="${x[i]}" y2="${bottomY}" class="lifeline"/>`);
+  const boxes = (top) => parts.map((p, i) => {
+    const [fill, stroke, dashed] = KIND[p.kind];
+    const bx = x[i] - p.w / 2;
+    return `<rect x="${bx}" y="${top}" width="${p.w}" height="${H0}" rx="9" style="fill: var(${fill}); stroke: var(${stroke})" class="box${dashed ? " dashed" : ""}"/>` +
+      `<text x="${x[i]}" y="${top + (p.sub ? 18 : 25)}" text-anchor="middle" class="t-box">${esc(p.label)}</text>` +
+      (p.sub ? `<text x="${x[i]}" y="${top + 32}" text-anchor="middle" class="t-sub">${esc(p.sub)}</text>` : "");
+  }).join("");
+
+  const Htotal = bottomY + H0 + margin;
+  const m = (id, d, style) => `<marker id="${flow.id}-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="${d}" style="${style}"/></marker>`;
+  // Shrink to fit the page down to 85%; past that, scroll sideways.
+  return `<svg width="${W}" height="${Htotal}" viewBox="0 0 ${W} ${Htotal}" style="width: clamp(${Math.round(W * 0.85)}px, 100%, ${W}px); height: auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(flow.title)} sequence diagram">
+    <style>
+      .lifeline { stroke: var(--line); stroke-dasharray: 3 4; }
+      .box { stroke-width: 1.3; } .box.dashed { stroke-dasharray: 4 3; }
+      .t-box { font: 600 12.5px ui-sans-serif, -apple-system, system-ui, sans-serif; fill: var(--ink); }
+      .t-sub { font: 10.5px ui-sans-serif, -apple-system, system-ui, sans-serif; fill: var(--muted); }
+      .m-call { stroke: var(--ink); stroke-width: 1.2; fill: none; }
+      .m-ret { stroke: var(--muted); stroke-width: 1.1; stroke-dasharray: 5 4; fill: none; }
+      .m-async { stroke: var(--ink); stroke-width: 1.1; stroke-dasharray: 1.5 3; fill: none; }
+      .m-event { stroke: var(--accent); stroke-width: 1.3; fill: none; }
+      .t-c, .t-a { font: 12.5px ui-sans-serif, -apple-system, system-ui, sans-serif; fill: var(--ink); }
+      .t-r { font: 12.5px ui-sans-serif, -apple-system, system-ui, sans-serif; fill: var(--muted); }
+      .t-e { font: 12.5px ui-sans-serif, -apple-system, system-ui, sans-serif; fill: var(--accent); }
+      .halo { paint-order: stroke; stroke: var(--card); stroke-width: 5px; stroke-linejoin: round; }
+      .note { fill: var(--note-fill); stroke: var(--note-stroke); }
+      .t-note { font: 12px ui-sans-serif, -apple-system, system-ui, sans-serif; fill: var(--muted); }
+      .frame { fill: none; stroke: var(--group-stroke); }
+      .frame-tab { fill: var(--group-tab); stroke: var(--group-stroke); }
+      .frame-split { stroke: var(--group-stroke); stroke-dasharray: 5 4; }
+      .t-frame { font: 11.5px ui-sans-serif, -apple-system, system-ui, sans-serif; fill: var(--muted); }
+      .t-frame-kind { font-weight: 700; fill: var(--ink); }
+      .t-num { font: 700 11px ui-sans-serif, -apple-system, system-ui, sans-serif; fill: var(--accent); }
+    </style>
+    <defs>
+      ${m("call", "M0,0 L10,5 L0,10 z", "fill: var(--ink)")}
+      ${m("open", "M0,0 L10,5 L0,10", "fill: none; stroke: var(--muted); stroke-width: 1.4")}
+      ${m("event", "M0,0 L10,5 L0,10", "fill: none; stroke: var(--accent); stroke-width: 1.6")}
+    </defs>
+    ${back.join("")}
+    ${lifelines.join("")}
+    ${front.join("")}
+    ${boxes(0)}
+    ${boxes(bottomY)}
+  </svg>`;
+}
+
+// ─── Code references ─────────────────────────────────────────────────────────
+const inline = text => segments(text.replace(/\n/g, " ")).map(s => s.mono ? `<code>${esc(s.t)}</code>` : esc(s.t)).join("");
+function refCell(ref) {
+  const [, path, line, code] = ref.match(REF);
+  const file = `../${path}`;
+  return `<a class="path" href="${file}" title="${esc(file.slice(3))}">${esc(path)}:${line}</a><code class="line">${esc(code)}</code>`;
+}
+function codeList(flow) {
+  const rows = [];
+  let number = 0;
+  walk(flow.steps, step => {
+    if (step.msg) {
+      const { from, to, label, ref } = parseMsg(step.msg);
+      number += 1;
+      rows.push(`<tr><td class="no">${number}</td><td class="who">${esc(P[from][0])} → ${esc(P[to][0])}</td>` +
+        `<td>${inline(label)}</td><td class="at">${ref ? refCell(ref) : `<span class="outside">outside Yakiguri</span>`}</td></tr>`);
+    } else if (step.note && step.ref) {
+      rows.push(`<tr><td class="no">·</td><td class="who">note</td><td>${inline(step.note)}</td><td class="at">${refCell(step.ref)}</td></tr>`);
+    }
+  });
+  return `<details class="code"><summary>Code</summary><table><tbody>${rows.join("")}</tbody></table></details>`;
+}
+
+// ─── Page ────────────────────────────────────────────────────────────────────
+const flowsEl = document.getElementById("flows");
+const tocEl = document.getElementById("toc");
+let currentGroup = null, tocGroup = null;
+for (const flow of FLOWS) {
+  if (flow.group !== currentGroup) {
+    currentGroup = flow.group;
+    const h2 = document.createElement("h2");
+    h2.id = flow.group.toLowerCase();
+    h2.textContent = flow.group;
+    flowsEl.appendChild(h2);
+    tocGroup = document.createElement("div");
+    tocGroup.innerHTML = `<div class="group">${esc(flow.group)}</div>`;
+    tocEl.appendChild(tocGroup);
+  }
+  const card = document.createElement("section");
+  card.className = "card";
+  card.id = flow.id;
+  card.innerHTML = `<h3>${esc(flow.title)}</h3><p class="summary">${esc(flow.summary)}</p>` +
+    `<div class="diagram">${render(flow)}</div>` +
+    (flow.notes ? `<ul class="notes">${flow.notes.map(n => `<li>${n}</li>`).join("")}</ul>` : "") +
+    codeList(flow);
+  flowsEl.appendChild(card);
+  tocGroup.insertAdjacentHTML("beforeend", `<a href="#${flow.id}">${esc(flow.title)}</a>`);
+}
+const refGroup = document.createElement("div");
+refGroup.innerHTML = `<div class="group">Reference</div><a href="#reference">Events and protocols</a>`;
+tocEl.appendChild(refGroup);
+
+const sample = (cls, marker, color, dash) => `<svg class="arrow-sample" viewBox="0 0 40 10"><line x1="1" y1="5" x2="36" y2="5" style="stroke: var(${color}); stroke-width: 1.3; ${dash ? `stroke-dasharray: ${dash}` : ""}"/>${marker === "fill"
+  ? `<path d="M31,1 L39,5 L31,9 z" style="fill: var(${color})"/>` : `<path d="M31,1 L39,5 L31,9" style="fill: none; stroke: var(${color}); stroke-width: 1.4"/>`}</svg>`;
+document.getElementById("legend").innerHTML = [
+  ["--actor-fill", "--actor-stroke", "You", false],
+  ["--ui-fill", "--ui-stroke", "Command line (cli)", false],
+  ["--agent-fill", "--agent-stroke", "Engine (engine)", false],
+  ["--mod-fill", "--mod-stroke", "Library modules", false],
+  ["--ext-fill", "--ext-stroke", "Outside Yakiguri", true],
+].map(([f, s, l, d]) => `<span><i class="swatch" style="background: var(${f}); border-color: var(${s}); ${d ? "border-style: dashed" : ""}"></i>${l}</span>`).join("") +
+  `<span>${sample("", "fill", "--ink")}call</span>` +
+  `<span>${sample("", "open", "--muted", "5 4")}return</span>` +
+  `<span>${sample("", "open", "--ink", "1.5 3")}async task or callback</span>` +
+  `<span>${sample("", "open", "--accent")}engine event</span>`;
+</script>
+</body>
+</html>

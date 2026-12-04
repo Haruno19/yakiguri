@@ -109,7 +109,7 @@ Done.
 
 ### 2. The CLI
 
-Done, except `docs/flows.html`, and a session against a real model.
+Done, `docs/flows.html` included; a session against a real model was tried by hand.
 
 Port `CLI/` as it is, same commands, keys, output and hero: `Main.swift`, `Arguments.swift`, `Commands.swift`, `Session.swift` (its single input stream becomes a `select!` over engine events, typed input and signals), `LineEditor.swift`, `Terminal.swift`. What changes:
 
