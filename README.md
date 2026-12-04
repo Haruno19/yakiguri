@@ -27,6 +27,8 @@ The binary carries its own OpenSSL and needs glibc 2.39 or later, as current dis
 cargo install --git https://github.com/Haruno19/yakiguri
 ```
 
+It goes in `~/.cargo/bin`, which rustup's installer puts on your `PATH`; with Rust from your distribution's packages, add it yourself.
+
 **A model.** Yakiguri talks to anything that speaks the Open Responses API: [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server`, Ollama, LM Studio, vLLM, or a hosted provider. The first run writes `~/.config/kuri/config.json`, set up for a `llama-server` on its default port:
 
 ```bash
