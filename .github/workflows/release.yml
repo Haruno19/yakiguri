@@ -1,0 +1,47 @@
+# Builds kuri for x86_64 Linux when a version tag (v0.1.0) is pushed, and
+# attaches kuri-<version>-x86_64-linux.tar.gz to that tag's release,
+# creating the release if there's none yet.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  # Lets the workflow's own token create the release and upload to it.
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the tag against Cargo.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag $GITHUB_REF_NAME doesn't match version $version in Cargo.toml." >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - run: rustup update stable && rustup default stable
+
+      # OpenSSL built in: the binary then runs whatever OpenSSL a distribution ships.
+      - run: cargo build --release --locked --features vendored-openssl
+
+      - name: Package
+        run: |
+          archive="kuri-$VERSION-x86_64-linux.tar.gz"
+          tar czf "$archive" -C target/release kuri -C "$GITHUB_WORKSPACE" README.md LICENSE
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --title "Yakiguri $VERSION" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" "$ARCHIVE" --clobber

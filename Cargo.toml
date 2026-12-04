@@ -22,3 +22,11 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 # The C library: the terminal (termios), signals, posix_spawn for /shell, strftime for the date, fnmatch for policy globs.
 libc = "0.2"
+
+[features]
+# Release binaries build OpenSSL in: distributions ship different major
+# versions (3, 4), and one binary should run on all of them.
+vendored-openssl = ["reqwest/native-tls-vendored"]
+
+[profile.release]
+strip = true
