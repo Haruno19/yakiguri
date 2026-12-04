@@ -88,7 +88,7 @@ impl Stub {
                 r#"{{
                   defaultModel: "stub/m",
                   providers: {{
-                    stub: {{ format: "open-responses", baseURL: "{url}/v1",
+                    stub: {{ format: "open-responses", baseURL: "{url}/v1", discoverModels: true,
                              models: ["m", {{ id: "primary", fallbacks: ["stub/backup"] }}, "backup", {{ id: "small", contextWindow: 600 }}] }},
                     gone: {{ format: "open-responses", baseURL: "http://127.0.0.1:{closed}/v1" }},
                   }},

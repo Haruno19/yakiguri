@@ -2,14 +2,17 @@
 //! folders a session means.
 
 use super::arguments::{Failure, Invocation, SandboxAction, usage};
-use super::line_editor::{SUGGESTIONS_SHOWN, Suggestion};
+use super::line_editor::{SUGGESTIONS_SHOWN, Suggester, Suggestion};
 use super::terminal::{self, Style};
 use kuri::Engine;
 use kuri::config::{expand_tilde, home_directory};
 use kuri::events::EngineEvent;
 use kuri::sandbox::SandboxStatus;
 use kuri::store::{Conversation, ConversationFolder};
+use std::cell::Cell;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// Every model `-m` and `/model` accept: the declared ones and what
 /// providers that discover theirs serve now.
@@ -92,6 +95,61 @@ pub async fn sandbox(action: SandboxAction, engine: &Engine) -> i32 {
             }
         }
     }
+}
+
+// Suggestions
+
+/// How often typing `/model` asks the providers again what they serve.
+const MODELS_ASKED_EVERY: Duration = Duration::from_secs(10);
+
+/// What the line could become, for the prompt: conversations after
+/// `/chat open` and `/chat delete`, models after `/model`. Providers are
+/// asked what they serve now and then, in the background: the
+/// suggestions can't wait for them.
+pub fn suggester(engine: Arc<Engine>) -> Suggester {
+    let asked: Cell<Option<Instant>> = Cell::new(None);
+    let ask = move |engine: &Arc<Engine>| {
+        if asked.get().is_some_and(|at| at.elapsed() < MODELS_ASKED_EVERY) {
+            return;
+        }
+        asked.set(Some(Instant::now()));
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            let engine = engine.clone();
+            runtime.spawn(async move { engine.models().await });
+        }
+    };
+    // Ready by the time `/model` is typed.
+    ask(&engine);
+    Box::new(move |line| {
+        if line.starts_with("/model ") {
+            ask(&engine);
+            return model_suggestions(line, &engine);
+        }
+        chat_suggestions(line, &engine)
+    })
+}
+
+/// While `/model` is typed: the models whose name has every word that
+/// follows, in the order `/model` lists them.
+pub fn model_suggestions(line: &str, engine: &Engine) -> Vec<Suggestion> {
+    let Some(query) = line.strip_prefix("/model ") else { return Vec::new() };
+    let query = query.to_lowercase();
+    let words: Vec<&str> = query.split_whitespace().collect();
+    let default = engine.config().default_model;
+    engine
+        .known_models()
+        .into_iter()
+        .filter(|model| {
+            let name = model.to_string().to_lowercase();
+            words.iter().all(|word| name.contains(word))
+        })
+        .take(SUGGESTIONS_SHOWN)
+        .map(|model| Suggestion {
+            line: format!("/model {model}"),
+            title: model.to_string(),
+            detail: if Some(&model) == default.as_ref() { "default".into() } else { String::new() },
+        })
+        .collect()
 }
 
 // Conversations

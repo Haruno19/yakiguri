@@ -197,8 +197,7 @@ impl Session {
                 terminal::save_terminal();
                 let names = COMMANDS.iter().map(|command| command.0).chain(["/help", "/quit"]);
                 let mut editor = LineEditor::new(self.answer, names.map(String::from).collect::<HashSet<_>>());
-                let engine = self.engine.clone();
-                editor.suggest_with(Box::new(move |line| commands::chat_suggestions(line, &engine)));
+                editor.suggest_with(commands::suggester(self.engine.clone()));
                 self.editor = Some(editor);
             }
             let feed = self.feed.clone();

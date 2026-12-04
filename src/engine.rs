@@ -46,6 +46,8 @@ struct State {
     running: HashMap<Uuid, CancellationToken>,
     /// Messages sent while their conversation was busy, oldest first.
     queues: HashMap<Uuid, Vec<QueuedMessage>>,
+    /// What providers served when `models()` last asked them.
+    discovered: Vec<ModelRef>,
 }
 
 /// How a turn starts.
@@ -95,6 +97,7 @@ impl Engine {
                 limits: TurnLimits::default(),
                 running: HashMap::new(),
                 queues: HashMap::new(),
+                discovered: Vec::new(),
             }),
         });
         sandbox.reap_orphans().await;
@@ -156,14 +159,26 @@ impl Engine {
     /// provider that's offline contributes nothing.
     pub async fn models(&self) -> Vec<ModelRef> {
         let config = self.config();
-        let mut models = config.declared_models();
+        let mut discovered = Vec::new();
         for (name, provider) in config.providers.iter().filter(|(_, provider)| provider.discover_models) {
             let listed = tokio::time::timeout(DISCOVERY_TIMEOUT, inference::discover_models(name, provider, &self.client));
             for id in listed.await.ok().and_then(|result| result.ok()).unwrap_or_default() {
-                let model = ModelRef::new(name, id);
-                if !models.contains(&model) {
-                    models.push(model);
-                }
+                discovered.push(ModelRef::new(name, id));
+            }
+        }
+        self.lock().discovered = discovered;
+        self.known_models()
+    }
+
+    /// `models()` without asking the providers: the declared models and what
+    /// they served last time. For offering models as they're typed.
+    pub fn known_models(&self) -> Vec<ModelRef> {
+        let state = self.lock();
+        let mut models = state.config.declared_models();
+        for model in &state.discovered {
+            let discovering = state.config.providers.get(&model.provider).is_some_and(|provider| provider.discover_models);
+            if discovering && !models.contains(model) {
+                models.push(model.clone());
             }
         }
         models

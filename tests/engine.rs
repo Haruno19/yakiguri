@@ -290,3 +290,16 @@ async fn an_unreachable_provider_is_named() {
         _ => false,
     }));
 }
+
+#[tokio::test]
+async fn models_are_declared_or_discovered() {
+    let stub = Stub::start(vec![]).await;
+    let (engine, _) = stub.engine("").await;
+    let declared: Vec<ModelRef> = ["m", "primary", "backup", "small"].map(|id| ModelRef::new("stub", id)).into();
+    // Until a provider is asked, only the declared ones are known.
+    assert_eq!(engine.known_models(), declared);
+    let mut all = declared.clone();
+    all.push(ModelRef::new("stub", "discovered"));
+    assert_eq!(engine.models().await, all);
+    assert_eq!(engine.known_models(), all);
+}

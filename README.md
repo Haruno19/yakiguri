@@ -62,7 +62,7 @@ In a session, Ctrl-C stops a turn and Ctrl-D quits; Ctrl-J starts a new line in 
 | | |
 |---|---|
 | `/chat [ls\|open\|delete <id>]` | list the conversations, or open or delete one; while typing `open` or `delete`, matching ones show under the line |
-| `/model [provider/model]` | show the models, or switch to one |
+| `/model [provider/model]` | show the models, or switch to one; while typing one, matching ones show under the line |
 | `/folders [add\|remove <path>]` | show the attached folders, or change them |
 | `/context` | show what fills the context window |
 | `/shell <command>` | run a command in your own shell, in this folder |
