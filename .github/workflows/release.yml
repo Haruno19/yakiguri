@@ -1,4 +1,4 @@
-# Builds kuri for x86_64 Linux when a version tag (v0.1.0) is pushed, and
+# Builds kuri for x86_64 Linux when a version tag (0.1.0, as Kuri tags) is pushed, and
 # attaches kuri-<version>-x86_64-linux.tar.gz to that tag's release,
 # creating the release if there's none yet.
 
@@ -6,7 +6,7 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["[0-9]*"]
 
 permissions:
   # Lets the workflow's own token create the release and upload to it.
@@ -21,7 +21,7 @@ jobs:
       - name: Check the tag against Cargo.toml
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
             echo "The tag $GITHUB_REF_NAME doesn't match version $version in Cargo.toml." >&2
             exit 1
           fi
