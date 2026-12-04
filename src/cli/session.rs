@@ -104,6 +104,9 @@ pub struct Session {
     last_block: Option<Block>,
     thinking_shown: bool,
     answer_streamed: bool,
+    /// Whether the model has answered since the turn started or its last
+    /// tool call: a model may end a turn with only its thinking.
+    answered: bool,
     partial_output: HashMap<String, String>,
     shown_output: HashMap<String, usize>,
     hidden_output: HashMap<String, usize>,
@@ -149,6 +152,7 @@ impl Session {
             last_block: None,
             thinking_shown: false,
             answer_streamed: false,
+            answered: false,
             partial_output: HashMap::new(),
             shown_output: HashMap::new(),
             hidden_output: HashMap::new(),
@@ -546,6 +550,7 @@ impl Session {
                 self.stopping = false;
                 self.thinking_shown = false;
                 self.answer_streamed = false;
+                self.answered = false;
             }
             EngineEvent::Inference { conversation_id, event } if ours(conversation_id) => self.render_inference(event),
             EngineEvent::ItemAdded(item) if ours(item.conversation_id) => self.render_item(item),
@@ -603,8 +608,12 @@ impl Session {
                     self.answer.write(&message.text);
                 }
                 self.answer_streamed = false;
+                self.answered |= !message.text.trim().is_empty();
             }
-            Payload::ToolCall(call) => self.show(&call),
+            Payload::ToolCall(call) => {
+                self.answered = false;
+                self.show(&call);
+            }
             _ => {}
         }
         self.thinking_shown = false;
@@ -710,6 +719,16 @@ impl Session {
         self.answer.end_line();
         match outcome {
             TurnOutcome::Completed(StopReason::MaxTokens) => self.note("The answer reached the model's output limit."),
+            // Local models now and then write their answer without closing
+            // their thinking, and the server files it all as reasoning.
+            TurnOutcome::Completed(_) if !self.answered => {
+                if self.one_turn {
+                    self.note("The model only thought, and gave no answer.");
+                    self.exit_code = 1;
+                } else {
+                    self.note("The model only thought, and gave no answer: /retry asks again.");
+                }
+            }
             TurnOutcome::Completed(_) => {}
             TurnOutcome::Failed(message) => {
                 self.failure(&message);
