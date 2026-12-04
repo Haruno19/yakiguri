@@ -38,7 +38,7 @@ The same as Kuri's:
 - `docs/flows.html` is Kuri's flows page adapted to this code: when a flow changes, update its diagram, and keep each step's `path:line` reference pointing at the code that does it.
 - When making a decision that future work should respect, add a record in `docs/decisions/`.
 - Database migrations are append-only: never edit a shipped one, add the next.
-- The README stays minimal: the logo, a screenshot, a short paragraph and a link to Kuri.
+- The README stays short: the logo, a screenshot, a paragraph and a link to Kuri, then install, usage and configuration. Keep its commands and keys in step with the code.
 - `Sandbox/`: bump `VERSION` with every change to the `Dockerfile`, and the default image tag in the code to match.
 
 ## Build and test
