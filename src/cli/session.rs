@@ -50,7 +50,7 @@ const CHAT_USAGE: &str = "Usage: /chat [ls], /chat open <id>, /chat delete <id>"
 const COMMANDS: [(&str, &str, &str); 11] = [
     ("/chat", "[ls|open|delete <id>]", "list the conversations, or open or delete one"),
     ("/model", "[provider/model]", "show the models, or switch to one"),
-    ("/mode", "[sandbox|host]", "show where the model's commands run, or switch"),
+    ("/mode", "[sandbox|host [auto]]", "show where the model's commands run, or switch"),
     ("/folders", "[add|remove <path>]", "show the attached folders, or change them"),
     ("/context", "", "show what fills the context window"),
     ("/shell", "<command>", "run a command in your shell, in this folder"),
@@ -1034,7 +1034,7 @@ impl Session {
             return usage("Stop this turn first (Ctrl-C).");
         }
         // Every conversation starts in the sandbox (decision 0007).
-        let was_on_host = self.current_mode() == ShellMode::Host;
+        let was_on_host = self.current_mode().is_host();
         self.new_mode = ShellMode::Sandbox;
         if let Some(previous) = self.conversation.take() {
             self.new_folders = self.engine.folders(previous.id)?;
@@ -1083,7 +1083,7 @@ impl Session {
         let Some(argument) = argument else {
             let answer = self.answer;
             self.begin(Block::Activity, answer);
-            for mode in [ShellMode::Sandbox, ShellMode::Host] {
+            for mode in ShellMode::ALL {
                 let summary = answer.style(&format!("  {}", commands::mode_summary(mode)), &[Style::Dim]);
                 if mode == current {
                     answer.line(&format!("{}{summary}", answer.style(&format!("● {}", mode.name()), &[Style::Bold])));
@@ -1093,7 +1093,7 @@ impl Session {
             }
             return Ok(());
         };
-        let Some(mode) = ShellMode::parse(argument) else { return usage("Usage: /mode [sandbox|host]") };
+        let Some(mode) = ShellMode::parse(argument) else { return usage("Usage: /mode [sandbox|host [auto]]") };
         if self.running {
             return usage("Switch when the turn is over, or stop it first (Ctrl-C).");
         }
@@ -1102,9 +1102,9 @@ impl Session {
             None => self.new_mode = mode,
         }
         let note = match mode {
-            ShellMode::Host => {
-                let mut note = "Commands run on your computer now, as you and with network access; each one asks first."
-                    .to_string();
+            ShellMode::Host | ShellMode::HostAuto => {
+                let asking = if mode == ShellMode::Host { "; each one asks first" } else { ", without asking" };
+                let mut note = format!("Commands run on your computer now, as you and with network access{asking}.");
                 if self.current_folders()?.iter().any(|folder| folder.read_only) {
                     note += " Read-only folders aren't protected there.";
                 }
@@ -1356,7 +1356,7 @@ fn describe(approval: &ApprovalRequest, mode: ShellMode) -> String {
     if approval.tool == "shell"
         && let Some(command) = serde_json::from_str::<Value>(&approval.arguments).ok().and_then(|v| v["command"].as_str().map(String::from))
     {
-        let place = if mode == ShellMode::Host { " on your computer" } else { "" };
+        let place = if mode.is_host() { " on your computer" } else { "" };
         return format!("running `{command}`{place}");
     }
     let mut arguments = approval.arguments.clone();

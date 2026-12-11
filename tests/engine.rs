@@ -344,3 +344,38 @@ async fn host_mode_runs_commands_in_the_folder_after_asking() {
     assert!(instructions.contains(&format!("on the user's computer, as the user, with their programs and network access, starting in {}.", work.display())));
     std::fs::remove_dir_all(&work).unwrap();
 }
+
+#[tokio::test]
+async fn host_auto_runs_commands_without_asking() {
+    let command = serde_json::json!({"command": "pwd"}).to_string();
+    let stub = Stub::start(vec![call("c1", "shell", &command), text("Done.")]).await;
+    // The mode the user picks in the session decides on the host, not
+    // the `ask` written for the sandbox.
+    let (engine, mut events) = stub.engine(r#"tools: { shell: "ask" },"#).await;
+    let work = std::env::temp_dir().join(format!("kuri-host-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&work).unwrap();
+    let work = work.canonicalize().unwrap();
+    let conversation = engine.new_conversation(None).unwrap();
+    let folder = kuri::store::ConversationFolder { path: work.to_string_lossy().into(), read_only: false };
+    engine.set_folders(vec![folder], conversation.id).await.unwrap();
+
+    engine.set_shell_mode(ShellMode::Host, conversation.id);
+    engine.set_shell_mode(ShellMode::HostAuto, conversation.id);
+    stub::wait_for(&mut events, |event| {
+        matches!(event, EngineEvent::ShellModeChanged { mode: ShellMode::HostAuto, .. })
+    })
+    .await;
+
+    engine.send("Where are you?", conversation.id).await.unwrap();
+    stub::wait_for(&mut events, |event| {
+        assert!(!matches!(event, EngineEvent::InputRequested(_)), "host auto asked: {event:?}");
+        matches!(event, EngineEvent::TurnFinished { .. })
+    })
+    .await;
+
+    let Payload::ToolResult(result) = &engine.store.items(conversation.id).unwrap()[2].payload else { panic!() };
+    assert_eq!(result.output, format!("Exit code 0.\n{}\n", work.display()));
+    let instructions = stub.requests()[0]["instructions"].as_str().unwrap().to_string();
+    assert!(instructions.contains("Commands run right away"));
+    std::fs::remove_dir_all(&work).unwrap();
+}

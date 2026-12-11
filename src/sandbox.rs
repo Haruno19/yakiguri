@@ -55,19 +55,31 @@ const TAIL_CHARACTERS: usize = 20_000;
 pub enum ShellMode {
     #[default]
     Sandbox,
+    /// On the user's computer, asking before each command.
     Host,
+    /// On the user's computer, without asking.
+    HostAuto,
 }
 
 impl ShellMode {
+    pub const ALL: [ShellMode; 3] = [ShellMode::Sandbox, ShellMode::Host, ShellMode::HostAuto];
+
     pub fn name(self) -> &'static str {
         match self {
             ShellMode::Sandbox => "sandbox",
             ShellMode::Host => "host",
+            ShellMode::HostAuto => "host auto",
         }
     }
 
+    /// A mode by its name, with any spacing between its words.
     pub fn parse(name: &str) -> Option<ShellMode> {
-        [ShellMode::Sandbox, ShellMode::Host].into_iter().find(|mode| mode.name() == name)
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        Self::ALL.into_iter().find(|mode| mode.name() == name)
+    }
+
+    pub fn is_host(self) -> bool {
+        self != ShellMode::Sandbox
     }
 }
 
@@ -661,6 +673,14 @@ pub fn shell_spec(mode: ShellMode) -> (&'static str, Value) {
              Use it to list, read, search and edit files, and to build and run programs. Keep commands \
              non-interactive, and pass timeout_seconds for long ones."
         }
+        ShellMode::HostAuto => {
+            "Run a shell command on the user's computer and get its output and exit code. It runs as the \
+             user, with their programs and network access, starting in the conversation's first folder \
+             (see your instructions), and right away: the user doesn't see it first. Changes are made to \
+             their real files. Commands run with /bin/sh -c; call bash explicitly for bash features. Use \
+             it to list, read, search and edit files, and to build and run programs. Keep commands \
+             non-interactive, and pass timeout_seconds for long ones."
+        }
     };
     (
         description,
@@ -695,7 +715,7 @@ pub async fn run_shell(
             let mounts = plan(context.folders, &context.scratch);
             sandbox.run(&arguments.command, context.conversation_id, &mounts, limit, context.progress).await?
         }
-        ShellMode::Host => {
+        ShellMode::Host | ShellMode::HostAuto => {
             let directory = host_directory(context.folders, &context.scratch);
             run_on_host(&arguments.command, &directory, limit, context.progress).await?
         }

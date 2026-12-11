@@ -94,13 +94,13 @@ Kuri's `Sandbox.swift` contract stays: one container per conversation, started o
 
 ## Design: host mode
 
-The shell can run on the user's computer instead of the container, for one conversation, when the user says so with `/mode host` (decision 0007).
+The shell can run on the user's computer instead of the container, for one conversation, when the user says so with `/mode host`, or `/mode host auto` to skip asking (decision 0007).
 
-- **The mode.** `ShellMode::Sandbox` or `Host`, kept in the engine's memory per conversation (`set_shell_mode`, `shell_mode`), never stored: every conversation starts in the sandbox. `/mode` only switches between turns, so an approval always says where its command runs. A conversation not created yet keeps the mode in the session until its first message.
+- **The mode.** `ShellMode::Sandbox`, `Host` or `HostAuto`, kept in the engine's memory per conversation (`set_shell_mode`, `shell_mode`), never stored: every conversation starts in the sandbox. `/mode` only switches between turns, so an approval always says where its command runs. A conversation not created yet keeps the mode in the session until its first message.
 - **One tool.** `Tool::Shell(sandbox, mode)`: the registry is built per conversation, with the shell in host mode whether or not the sandbox is set up. `shell_spec(mode)` and the instructions describe the mode; in host mode, the instructions list the folders as they are and ask the model to leave read-only ones alone.
 - **Run.** `/bin/sh -c <command>` with kuri's environment and `TERM=dumb`, from the first folder (or the scratch folder), stdin closed, in a process group of its own (`process_group(0)`). The output is gathered as in the sandbox: one buffer, head and tail kept, the timeout on the host.
 - **Kill.** On a timeout, or when Stop drops the command's future, `kill(-group, SIGKILL)`: no group file, since kuri knows the group.
-- **Approval.** On the host the shell's policy is `ask`, unless `config.json` denies it; `allow` there doesn't apply. The approval reads “Allow running `…` on your computer?”.
+- **Approval.** In `Host` the shell's policy is `ask` and in `HostAuto` it's `allow`, unless `config.json` denies it; its `allow` or `ask` there doesn't apply. The approval reads “Allow running `…` on your computer?”.
 
 ## Steps
 

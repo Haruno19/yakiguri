@@ -138,14 +138,15 @@ pub fn mode_summary(mode: ShellMode) -> &'static str {
     match mode {
         ShellMode::Sandbox => "a container with no network, seeing only the attached folders",
         ShellMode::Host => "your computer, as you, with network; each command asks first",
+        ShellMode::HostAuto => "your computer, as you, with network; nothing asks first",
     }
 }
 
 /// While `/mode` is typed: the modes that start with what follows.
 pub fn mode_suggestions(line: &str) -> Vec<Suggestion> {
     let Some(query) = line.strip_prefix("/mode ") else { return Vec::new() };
-    let query = query.trim().to_lowercase();
-    [ShellMode::Sandbox, ShellMode::Host]
+    let query = query.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    ShellMode::ALL
         .into_iter()
         .filter(|mode| mode.name().starts_with(&query))
         .map(|mode| Suggestion {

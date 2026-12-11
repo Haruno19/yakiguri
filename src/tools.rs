@@ -60,7 +60,7 @@ impl Tool {
 
     /// The policy when `config.json` doesn't say. Every built-in tool
     /// runs without asking while the shell is sandboxed; on the host, it
-    /// asks.
+    /// asks unless the user switched to `host auto`.
     pub fn default_policy(&self) -> ToolPolicy {
         match self {
             Tool::Shell(_, ShellMode::Host) => ToolPolicy::Ask,
@@ -137,12 +137,15 @@ impl Registry {
         self.tools.iter().find(|tool| tool.name() == name)
     }
 
-    /// On the host, a command always asks unless denied: `shell: "allow"`
-    /// was written for the sandbox.
+    /// On the host, the mode the user picked in the session decides, not
+    /// `config.json`, whose `shell: "allow"` or `"ask"` was written for the
+    /// sandbox; only `deny` holds everywhere.
     pub fn policy(&self, tool: &Tool) -> ToolPolicy {
         let policy = resolve(tool.name(), &self.policies).unwrap_or_else(|| tool.default_policy());
         match tool {
-            Tool::Shell(_, ShellMode::Host) if policy == ToolPolicy::Allow => ToolPolicy::Ask,
+            _ if policy == ToolPolicy::Deny => policy,
+            Tool::Shell(_, ShellMode::Host) => ToolPolicy::Ask,
+            Tool::Shell(_, ShellMode::HostAuto) => ToolPolicy::Allow,
             _ => policy,
         }
     }
@@ -208,17 +211,18 @@ mod tests {
             sandbox::Settings::new(&Default::default()),
             crate::events::Emitter::default(),
         ));
-        let host = Tool::Shell(sandbox.clone(), ShellMode::Host);
-        let contained = Tool::Shell(sandbox, ShellMode::Sandbox);
+        let shells = ShellMode::ALL.map(|mode| Tool::Shell(sandbox.clone(), mode));
         let policies = |policy| BTreeMap::from([("shell".to_string(), policy)]);
-        for (configured, in_sandbox, on_host) in [
-            (None, ToolPolicy::Allow, ToolPolicy::Ask),
-            (Some(ToolPolicy::Allow), ToolPolicy::Allow, ToolPolicy::Ask),
-            (Some(ToolPolicy::Ask), ToolPolicy::Ask, ToolPolicy::Ask),
-            (Some(ToolPolicy::Deny), ToolPolicy::Deny, ToolPolicy::Deny),
+        use ToolPolicy::{Allow, Ask, Deny};
+        // In the sandbox, on the host, on the host with auto.
+        for (configured, expected) in [
+            (None, [Allow, Ask, Allow]),
+            (Some(Allow), [Allow, Ask, Allow]),
+            (Some(Ask), [Ask, Ask, Allow]),
+            (Some(Deny), [Deny, Deny, Deny]),
         ] {
             let registry = Registry::new(vec![], configured.map(policies).unwrap_or_default());
-            assert_eq!((registry.policy(&contained), registry.policy(&host)), (in_sandbox, on_host), "{configured:?}");
+            assert_eq!(shells.each_ref().map(|shell| registry.policy(shell)), expected, "{configured:?}");
         }
     }
 

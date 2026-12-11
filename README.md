@@ -43,7 +43,7 @@ kuri sandbox setup
 
 Without it, the model has every tool but the shell.
 
-**Host mode.** In a session, `/mode host` lets the model run its commands on your computer instead: as you, with your programs and network, in the conversation's first folder. Each command asks you first, and read-only folders aren't protected there. Every conversation starts in the sandbox, and `/mode sandbox` goes back.
+**Host mode.** In a session, `/mode host` lets the model run its commands on your computer instead: as you, with your programs and network, in the conversation's first folder. Each command asks you first, unless you choose `/mode host auto`, and read-only folders aren't protected there. Every conversation starts in the sandbox, and `/mode sandbox` goes back.
 
 ## Usage
 
@@ -65,7 +65,7 @@ In a session, Ctrl-C stops a turn and Ctrl-D quits; Ctrl-J starts a new line in 
 |---|---|
 | `/chat [ls\|open\|delete <id>]` | list the conversations, or open or delete one; while typing `open` or `delete`, matching ones show under the line |
 | `/model [provider/model]` | show the models, or switch to one; while typing one, matching ones show under the line |
-| `/mode [sandbox\|host]` | show where the model's commands run, or switch: in the sandbox, or on your computer |
+| `/mode [sandbox\|host [auto]]` | show where the model's commands run, or switch: in the sandbox, or on your computer, asking first or, with `auto`, not |
 | `/folders [add\|remove <path>]` | show the attached folders, or change them |
 | `/context` | show what fills the context window |
 | `/shell <command>` | run a command in your own shell, in this folder |

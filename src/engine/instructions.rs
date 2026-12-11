@@ -34,8 +34,8 @@ pub fn build(
 
     sections.push(format!("Today is {}.", format_date(now(), "%A, %B %-d, %Y")));
 
-    if has(SHELL) && mode == ShellMode::Host {
-        sections.push(host_workspace(mounts));
+    if has(SHELL) && mode.is_host() {
+        sections.push(host_workspace(mounts, mode == ShellMode::HostAuto));
     } else if has(SHELL) {
         sections.push(workspace(mounts, image));
     } else if !folders.is_empty() {
@@ -89,12 +89,17 @@ fn workspace(mounts: &[Mount], image: &str) -> String {
 
 /// Where things are on the user's computer, for the `shell` tool in host
 /// mode. The mounts' host paths are the folders as they really are.
-fn host_workspace(mounts: &[Mount]) -> String {
+fn host_workspace(mounts: &[Mount], auto: bool) -> String {
     let start = mounts.first().map_or("", |mount| mount.host_path.as_str());
+    let approval = if auto {
+        "Commands run right away: the user doesn't see them first."
+    } else {
+        "The user approves each command before it runs."
+    };
     let intro = format!(
         "Your `shell` tool runs commands on the user's computer, as the user, with their programs and network \
-         access, starting in {start}. The user approves each command before it runs. Changes are made to their \
-         real files and can't be undone, so prefer commands that are safe to repeat."
+         access, starting in {start}. {approval} Changes are made to their real files and can't be undone, so \
+         prefer commands that are safe to repeat."
     );
     if let [scratch] = mounts
         && scratch.is_scratch
@@ -144,7 +149,10 @@ mod tests {
         let host = build(&conversation, &folders, &mounts, ShellMode::Host, DEFAULT_IMAGE, &[], &tools);
         assert!(host.contains("on the user's computer, as the user, with their programs and network access, starting in /home/u/notes."));
         assert!(host.contains("- /home/u/notes (read-only: don't change anything in it)"));
+        assert!(host.contains("The user approves each command"));
         assert!(!host.contains("/work") && !host.contains("pandoc"));
+        let auto = build(&conversation, &folders, &mounts, ShellMode::HostAuto, DEFAULT_IMAGE, &[], &tools);
+        assert!(auto.contains("Commands run right away") && !auto.contains("approves"));
         let scratch = build(&conversation, &[], &plan(&[], Path::new("/scratch")), ShellMode::Host, DEFAULT_IMAGE, &[], &tools);
         assert!(scratch.contains("starting in /scratch. ") && scratch.contains("/scratch is a scratch folder"));
     }

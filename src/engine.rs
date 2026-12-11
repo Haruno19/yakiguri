@@ -18,7 +18,7 @@ use crate::store::{Conversation, ConversationFolder, Memory, MemoryChange, Memor
 use crate::tools::{Registry, Tool};
 use crate::{Error, Result};
 use compactor::Compactor;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -48,9 +48,9 @@ struct State {
     queues: HashMap<Uuid, Vec<QueuedMessage>>,
     /// What providers served when `models()` last asked them.
     discovered: Vec<ModelRef>,
-    /// Conversations the user switched to host mode. Kept in memory only:
-    /// reopened later, a conversation starts in the sandbox again.
-    on_host: HashSet<Uuid>,
+    /// Conversations the user switched to a host mode. Kept in memory
+    /// only: reopened later, a conversation starts in the sandbox again.
+    modes: HashMap<Uuid, ShellMode>,
 }
 
 /// How a turn starts.
@@ -101,7 +101,7 @@ impl Engine {
                 running: HashMap::new(),
                 queues: HashMap::new(),
                 discovered: Vec::new(),
-                on_host: HashSet::new(),
+                modes: HashMap::new(),
             }),
         });
         sandbox.reap_orphans().await;
@@ -219,14 +219,12 @@ impl Engine {
         Ok(())
     }
 
-    /// The tools a turn may use: the built-ins, and the shell once the
-    /// sandbox is ready.
     /// The tools a conversation's turn may use. The host needs no image,
     /// so in host mode the shell is there whether or not the sandbox is.
     fn registry(&self, conversation_id: Uuid) -> Registry {
         let mut tools = Tool::built_ins();
         match self.shell_mode(conversation_id) {
-            ShellMode::Host => tools.push(Tool::Shell(self.sandbox.clone(), ShellMode::Host)),
+            mode @ (ShellMode::Host | ShellMode::HostAuto) => tools.push(Tool::Shell(self.sandbox.clone(), mode)),
             ShellMode::Sandbox if self.sandbox.status() == SandboxStatus::Ready => {
                 tools.push(Tool::Shell(self.sandbox.clone(), ShellMode::Sandbox))
             }
@@ -237,7 +235,7 @@ impl Engine {
 
     /// Where a conversation's shell commands run (decision 0007).
     pub fn shell_mode(&self, conversation_id: Uuid) -> ShellMode {
-        if self.lock().on_host.contains(&conversation_id) { ShellMode::Host } else { ShellMode::Sandbox }
+        self.lock().modes.get(&conversation_id).copied().unwrap_or_default()
     }
 
     /// Switches where a conversation's shell commands run, from its next
@@ -246,10 +244,11 @@ impl Engine {
     pub fn set_shell_mode(&self, mode: ShellMode, conversation_id: Uuid) {
         let changed = {
             let mut state = self.lock();
-            match mode {
-                ShellMode::Host => state.on_host.insert(conversation_id),
-                ShellMode::Sandbox => state.on_host.remove(&conversation_id),
-            }
+            let previous = match mode {
+                ShellMode::Sandbox => state.modes.remove(&conversation_id),
+                _ => state.modes.insert(conversation_id, mode),
+            };
+            previous.unwrap_or_default() != mode
         };
         if changed {
             self.emitter.emit(EngineEvent::ShellModeChanged { conversation_id, mode });
@@ -303,7 +302,7 @@ impl Engine {
     pub async fn delete(&self, conversation_id: Uuid) -> Result<()> {
         self.cancel(conversation_id);
         self.sandbox.stop(conversation_id).await;
-        self.lock().on_host.remove(&conversation_id);
+        self.lock().modes.remove(&conversation_id);
         let _ = std::fs::remove_dir_all(self.home.scratch_folder(conversation_id));
         self.store.delete_conversation(conversation_id)?;
         self.emitter.emit(EngineEvent::ConversationDeleted(conversation_id));
