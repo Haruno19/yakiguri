@@ -7,7 +7,7 @@ use super::terminal::{self, Style};
 use kuri::Engine;
 use kuri::config::{expand_tilde, home_directory};
 use kuri::events::EngineEvent;
-use kuri::sandbox::SandboxStatus;
+use kuri::sandbox::{SandboxStatus, ShellMode};
 use kuri::store::{Conversation, ConversationFolder};
 use std::cell::Cell;
 use std::path::{Component, Path, PathBuf};
@@ -103,7 +103,8 @@ pub async fn sandbox(action: SandboxAction, engine: &Engine) -> i32 {
 const MODELS_ASKED_EVERY: Duration = Duration::from_secs(10);
 
 /// What the line could become, for the prompt: conversations after
-/// `/chat open` and `/chat delete`, models after `/model`. Providers are
+/// `/chat open` and `/chat delete`, models after `/model`, the two modes
+/// after `/mode`. Providers are
 /// asked what they serve now and then, in the background: the
 /// suggestions can't wait for them.
 pub fn suggester(engine: Arc<Engine>) -> Suggester {
@@ -125,8 +126,34 @@ pub fn suggester(engine: Arc<Engine>) -> Suggester {
             ask(&engine);
             return model_suggestions(line, &engine);
         }
+        if line.starts_with("/mode ") {
+            return mode_suggestions(line);
+        }
         chat_suggestions(line, &engine)
     })
+}
+
+/// What `/mode` and its suggestions say about each mode.
+pub fn mode_summary(mode: ShellMode) -> &'static str {
+    match mode {
+        ShellMode::Sandbox => "a container with no network, seeing only the attached folders",
+        ShellMode::Host => "your computer, as you, with network; each command asks first",
+    }
+}
+
+/// While `/mode` is typed: the modes that start with what follows.
+pub fn mode_suggestions(line: &str) -> Vec<Suggestion> {
+    let Some(query) = line.strip_prefix("/mode ") else { return Vec::new() };
+    let query = query.trim().to_lowercase();
+    [ShellMode::Sandbox, ShellMode::Host]
+        .into_iter()
+        .filter(|mode| mode.name().starts_with(&query))
+        .map(|mode| Suggestion {
+            line: format!("/mode {}", mode.name()),
+            title: mode.name().into(),
+            detail: mode_summary(mode).into(),
+        })
+        .collect()
 }
 
 /// While `/model` is typed: the models whose name has every word that

@@ -6,6 +6,9 @@
 //! conversation's folders change. The container is disposable; the mounted
 //! folders are what persist. It's driven through the `docker` command,
 //! which needs no dependency and works with Podman's too.
+//!
+//! In host mode (decision 0007), the same tool runs commands on the
+//! user's computer instead, in the conversation's first folder.
 
 use crate::config::SandboxConfig;
 use crate::events::{Emitter, EngineEvent};
@@ -16,7 +19,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
@@ -45,6 +48,28 @@ const MAX_TIMEOUT: u64 = 900;
 /// Characters returned to the model: the start and, mostly, the end.
 const HEAD_CHARACTERS: usize = 8_000;
 const TAIL_CHARACTERS: usize = 20_000;
+
+/// Where the `shell` tool runs a conversation's commands. Every
+/// conversation starts in the sandbox; only the user switches it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ShellMode {
+    #[default]
+    Sandbox,
+    Host,
+}
+
+impl ShellMode {
+    pub fn name(self) -> &'static str {
+        match self {
+            ShellMode::Sandbox => "sandbox",
+            ShellMode::Host => "host",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<ShellMode> {
+        [ShellMode::Sandbox, ShellMode::Host].into_iter().find(|mode| mode.name() == name)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum SandboxStatus {
@@ -294,24 +319,13 @@ impl Sandbox {
             .spawn()
             .map_err(docker_error)?;
         let mut guard = KillOnDrop { container: name.clone(), group_file: group_file.clone(), armed: true };
-
-        let buffer = Mutex::new(OutputBuffer::new(MAX_OUTPUT_BYTES));
-        let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
-        let finished = async {
-            tokio::join!(pump(stdout, &buffer, on_output), pump(stderr, &buffer, on_output));
-            child.wait().await
-        };
-        let (exit_code, timed_out) = match tokio::time::timeout(timeout, finished).await {
-            Ok(status) => (status.ok().and_then(|status| status.code()), false),
-            Err(_) => {
-                kill(&name, &group_file).await;
-                (None, true)
-            }
-        };
+        let result = gather(&mut child, timeout, on_output).await;
+        if result.timed_out {
+            kill(&name, &group_file).await;
+        }
         guard.armed = false;
         self.touch(conversation_id);
-        let output = buffer.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).text();
-        Ok(CommandResult { exit_code, output, timed_out })
+        Ok(result)
     }
 
     /// The conversation's container, started (or restarted, if its folders
@@ -418,6 +432,82 @@ impl Sandbox {
         let ids: Vec<Uuid> = self.lock().running.keys().copied().collect();
         for id in ids {
             self.stop(id).await;
+        }
+    }
+}
+
+/// Runs `command` with `/bin/sh -c` on the user's computer, as the user and
+/// with kuri's own environment (their `PATH`, `HOME` and the rest), from
+/// `directory`. The command gets a process group of its own, so a timeout
+/// or Stop kills everything it started.
+pub async fn run_on_host(
+    command: &str,
+    directory: &Path,
+    timeout: Duration,
+    on_output: &(dyn Fn(&str) + Send + Sync),
+) -> Result<CommandResult> {
+    // The scratch folder is made on first use.
+    std::fs::create_dir_all(directory)?;
+    let mut child = Command::new("/bin/sh")
+        .args(["-c", command])
+        .current_dir(directory)
+        .env("TERM", "dumb")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|error| Error::Sandbox(format!("Couldn't run /bin/sh: {error}")))?;
+    let group = child.id().and_then(|pid| i32::try_from(pid).ok());
+    let mut guard = KillGroupOnDrop { group, armed: true };
+    let result = gather(&mut child, timeout, on_output).await;
+    if result.timed_out {
+        kill_group(group);
+    }
+    guard.armed = false;
+    Ok(result)
+}
+
+/// Waits for a command, up to `timeout`, collecting its output as it
+/// comes. A command that times out is left running: the caller kills it.
+async fn gather(
+    child: &mut tokio::process::Child,
+    timeout: Duration,
+    on_output: &(dyn Fn(&str) + Send + Sync),
+) -> CommandResult {
+    let buffer = Mutex::new(OutputBuffer::new(MAX_OUTPUT_BYTES));
+    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+    let finished = async {
+        tokio::join!(pump(stdout, &buffer, on_output), pump(stderr, &buffer, on_output));
+        child.wait().await
+    };
+    let (exit_code, timed_out) = match tokio::time::timeout(timeout, finished).await {
+        Ok(status) => (status.ok().and_then(|status| status.code()), false),
+        Err(_) => (None, true),
+    };
+    let output = buffer.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).text();
+    CommandResult { exit_code, output, timed_out }
+}
+
+/// Kills a host command's whole process group.
+fn kill_group(group: Option<i32>) {
+    if let Some(group) = group.filter(|group| *group > 1) {
+        // SAFETY: kill has no memory effects; a group that's gone is ESRCH.
+        unsafe { libc::kill(-group, libc::SIGKILL) };
+    }
+}
+
+/// Kills a host command when Stop drops its future before it finished.
+struct KillGroupOnDrop {
+    group: Option<i32>,
+    armed: bool,
+}
+
+impl Drop for KillGroupOnDrop {
+    fn drop(&mut self) {
+        if self.armed {
+            kill_group(self.group);
         }
     }
 }
@@ -553,14 +643,27 @@ struct ShellArguments {
     timeout_seconds: Option<i64>,
 }
 
-pub fn shell_spec() -> (&'static str, Value) {
+pub fn shell_spec(mode: ShellMode) -> (&'static str, Value) {
+    let description = match mode {
+        ShellMode::Sandbox => {
+            "Run a shell command in this conversation's Linux sandbox and get its output and exit code. \
+             The working directory is /work, where the conversation's folders are (see your instructions). \
+             Files written under /work persist; everything else is disposable, since the container may be \
+             restarted. There is no network access. Commands run with /bin/sh -lc; call bash explicitly for \
+             bash features. Use it to list, read, search and edit files, and to run programs. Keep commands \
+             non-interactive, and pass timeout_seconds for long ones."
+        }
+        ShellMode::Host => {
+            "Run a shell command on the user's computer and get its output and exit code. It runs as the \
+             user, with their programs and network access, starting in the conversation's first folder \
+             (see your instructions), and the user approves each command before it runs. Changes are made \
+             to their real files. Commands run with /bin/sh -c; call bash explicitly for bash features. \
+             Use it to list, read, search and edit files, and to build and run programs. Keep commands \
+             non-interactive, and pass timeout_seconds for long ones."
+        }
+    };
     (
-        "Run a shell command in this conversation's Linux sandbox and get its output and exit code. \
-         The working directory is /work, where the conversation's folders are (see your instructions). \
-         Files written under /work persist; everything else is disposable, since the container may be \
-         restarted. There is no network access. Commands run with /bin/sh -lc; call bash explicitly for \
-         bash features. Use it to list, read, search and edit files, and to run programs. Keep commands \
-         non-interactive, and pass timeout_seconds for long ones.",
+        description,
         json!({
             "type": "object",
             "properties": {
@@ -575,17 +678,35 @@ pub fn shell_spec() -> (&'static str, Value) {
     )
 }
 
-pub async fn run_shell(sandbox: &Arc<Sandbox>, arguments: &str, context: &ToolContext<'_>) -> Result<ToolOutput> {
+pub async fn run_shell(
+    sandbox: &Arc<Sandbox>,
+    mode: ShellMode,
+    arguments: &str,
+    context: &ToolContext<'_>,
+) -> Result<ToolOutput> {
     let arguments = decode::<ShellArguments>(SHELL, arguments)?;
     if arguments.command.trim().is_empty() {
         return Ok(ToolOutput::error("`command` is empty."));
     }
     let timeout = arguments.timeout_seconds.map_or(DEFAULT_TIMEOUT, |t| t.clamp(1, MAX_TIMEOUT as i64) as u64);
-    let mounts = plan(context.folders, &context.scratch);
-    let result = sandbox
-        .run(&arguments.command, context.conversation_id, &mounts, Duration::from_secs(timeout), context.progress)
-        .await?;
+    let limit = Duration::from_secs(timeout);
+    let result = match mode {
+        ShellMode::Sandbox => {
+            let mounts = plan(context.folders, &context.scratch);
+            sandbox.run(&arguments.command, context.conversation_id, &mounts, limit, context.progress).await?
+        }
+        ShellMode::Host => {
+            let directory = host_directory(context.folders, &context.scratch);
+            run_on_host(&arguments.command, &directory, limit, context.progress).await?
+        }
+    };
     Ok(shell_output(&result, timeout))
+}
+
+/// Where host commands start: the first attached folder, or the
+/// conversation's scratch folder when none is.
+pub fn host_directory(folders: &[ConversationFolder], scratch: &Path) -> PathBuf {
+    folders.first().map_or_else(|| scratch.to_path_buf(), |folder| PathBuf::from(&folder.path))
 }
 
 fn shell_output(result: &CommandResult, timeout: u64) -> ToolOutput {

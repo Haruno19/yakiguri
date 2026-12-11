@@ -1,7 +1,7 @@
 //! The instructions (system prompt) for a request.
 
 use crate::core::{format_date, now};
-use crate::sandbox::{DEFAULT_IMAGE, IMAGE_CONTENTS, Mount, SHELL};
+use crate::sandbox::{DEFAULT_IMAGE, IMAGE_CONTENTS, Mount, SHELL, ShellMode};
 use crate::store::{Conversation, ConversationFolder, Memory};
 
 const INTRO: &str = "You are Kuri, an assistant running on the user's computer. Be direct and concise.";
@@ -16,6 +16,7 @@ pub fn build(
     conversation: &Conversation,
     folders: &[ConversationFolder],
     mounts: &[Mount],
+    mode: ShellMode,
     image: &str,
     memories: &[Memory],
     tools: &[String],
@@ -33,7 +34,9 @@ pub fn build(
 
     sections.push(format!("Today is {}.", format_date(now(), "%A, %B %-d, %Y")));
 
-    if has(SHELL) {
+    if has(SHELL) && mode == ShellMode::Host {
+        sections.push(host_workspace(mounts));
+    } else if has(SHELL) {
         sections.push(workspace(mounts, image));
     } else if !folders.is_empty() {
         let list: Vec<String> = folders
@@ -84,6 +87,34 @@ fn workspace(mounts: &[Mount], image: &str) -> String {
     intro + " The user's folders are mounted there, and changes you make are made to their files:\n" + &list.join("\n")
 }
 
+/// Where things are on the user's computer, for the `shell` tool in host
+/// mode. The mounts' host paths are the folders as they really are.
+fn host_workspace(mounts: &[Mount]) -> String {
+    let start = mounts.first().map_or("", |mount| mount.host_path.as_str());
+    let intro = format!(
+        "Your `shell` tool runs commands on the user's computer, as the user, with their programs and network \
+         access, starting in {start}. The user approves each command before it runs. Changes are made to their \
+         real files and can't be undone, so prefer commands that are safe to repeat."
+    );
+    if let [scratch] = mounts
+        && scratch.is_scratch
+    {
+        return intro
+            + &format!(
+                " {start} is a scratch folder for this conversation: the user hasn't attached a folder of theirs. \
+                 Files you create there persist, and the user can open them."
+            );
+    }
+    let list: Vec<String> = mounts
+        .iter()
+        .map(|mount| {
+            let read_only = if mount.read_only { " (read-only: don't change anything in it)" } else { "" };
+            format!("- {}{read_only}", mount.host_path)
+        })
+        .collect();
+    intro + " The folders the user attached to this conversation:\n" + &list.join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,15 +130,22 @@ mod tests {
         let memory = Memory { number: 3, id: uuid::Uuid::new_v4(), content: "Likes tea".into(), source: MemorySource::User, created_at: 0.0 };
         let tools: Vec<String> = ["clarify", "memory", "shell"].map(String::from).to_vec();
 
-        let text = build(&conversation, &folders, &mounts, DEFAULT_IMAGE, &[memory], &tools);
+        let text = build(&conversation, &folders, &mounts, ShellMode::Sandbox, DEFAULT_IMAGE, &[memory], &tools);
         assert!(text.starts_with(&format!("{INTRO} {}", TOOL_GUIDANCE[0].1)));
         assert!(text.contains("Today is "));
         assert!(text.contains("pandoc"));
         assert!(text.contains("- /work is /home/u/notes on the user's computer (read-only)"));
         assert!(text.contains("<user_memory>\nm3: Likes tea\n</user_memory>"));
 
-        let plain = build(&conversation, &folders, &mounts, "other", &[], &[]);
+        let plain = build(&conversation, &folders, &mounts, ShellMode::Sandbox, "other", &[], &[]);
         assert!(plain.contains("you can't open them"));
         assert!(!plain.contains("user_memory"));
+
+        let host = build(&conversation, &folders, &mounts, ShellMode::Host, DEFAULT_IMAGE, &[], &tools);
+        assert!(host.contains("on the user's computer, as the user, with their programs and network access, starting in /home/u/notes."));
+        assert!(host.contains("- /home/u/notes (read-only: don't change anything in it)"));
+        assert!(!host.contains("/work") && !host.contains("pandoc"));
+        let scratch = build(&conversation, &[], &plan(&[], Path::new("/scratch")), ShellMode::Host, DEFAULT_IMAGE, &[], &tools);
+        assert!(scratch.contains("starting in /scratch. ") && scratch.contains("/scratch is a scratch folder"));
     }
 }

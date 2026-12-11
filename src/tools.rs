@@ -7,7 +7,7 @@ pub mod tasklist;
 
 use crate::core::{ToolPolicy, ToolSpec};
 use crate::interaction::Interaction;
-use crate::sandbox::{self, Sandbox};
+use crate::sandbox::{self, Sandbox, ShellMode};
 use crate::store::{ConversationFolder, Store};
 use crate::{Error, Result};
 use serde::de::DeserializeOwned;
@@ -27,8 +27,9 @@ pub enum Tool {
     TaskList,
     Memory,
     ConversationSearch,
-    /// Only while the sandbox is ready.
-    Shell(Arc<Sandbox>),
+    /// In the sandbox while it's ready, or on the host when the user
+    /// switched the conversation there.
+    Shell(Arc<Sandbox>, ShellMode),
 }
 
 impl Tool {
@@ -42,7 +43,7 @@ impl Tool {
             Tool::TaskList => "tasklist",
             Tool::Memory => "memory",
             Tool::ConversationSearch => "conversation_search",
-            Tool::Shell(_) => sandbox::SHELL,
+            Tool::Shell(..) => sandbox::SHELL,
         }
     }
 
@@ -52,15 +53,19 @@ impl Tool {
             Tool::TaskList => tasklist::spec(),
             Tool::Memory => memory::spec(),
             Tool::ConversationSearch => search::spec(),
-            Tool::Shell(_) => sandbox::shell_spec(),
+            Tool::Shell(_, mode) => sandbox::shell_spec(*mode),
         };
         ToolSpec { name: self.name().into(), description: description.into(), parameters }
     }
 
     /// The policy when `config.json` doesn't say. Every built-in tool
-    /// runs without asking; the shell is sandboxed.
+    /// runs without asking while the shell is sandboxed; on the host, it
+    /// asks.
     pub fn default_policy(&self) -> ToolPolicy {
-        ToolPolicy::Allow
+        match self {
+            Tool::Shell(_, ShellMode::Host) => ToolPolicy::Ask,
+            _ => ToolPolicy::Allow,
+        }
     }
 
     /// Whether running it can't change anything.
@@ -74,7 +79,7 @@ impl Tool {
             Tool::TaskList => tasklist::run(arguments),
             Tool::Memory => memory::run(arguments, context),
             Tool::ConversationSearch => search::run(arguments, context),
-            Tool::Shell(sandbox) => sandbox::run_shell(sandbox, arguments, context).await,
+            Tool::Shell(sandbox, mode) => sandbox::run_shell(sandbox, *mode, arguments, context).await,
         }
     }
 }
@@ -132,8 +137,14 @@ impl Registry {
         self.tools.iter().find(|tool| tool.name() == name)
     }
 
+    /// On the host, a command always asks unless denied: `shell: "allow"`
+    /// was written for the sandbox.
     pub fn policy(&self, tool: &Tool) -> ToolPolicy {
-        resolve(tool.name(), &self.policies).unwrap_or_else(|| tool.default_policy())
+        let policy = resolve(tool.name(), &self.policies).unwrap_or_else(|| tool.default_policy());
+        match tool {
+            Tool::Shell(_, ShellMode::Host) if policy == ToolPolicy::Allow => ToolPolicy::Ask,
+            _ => policy,
+        }
     }
 
     /// Specs for every tool the model may see, by name. Denied tools are
@@ -189,6 +200,26 @@ mod tests {
         let registry = Registry::new(Tool::built_ins(), policies);
         let names: Vec<String> = registry.specs().into_iter().map(|spec| spec.name).collect();
         assert_eq!(names, vec!["clarify", "conversation_search", "tasklist"]);
+    }
+
+    #[test]
+    fn host_commands_ask() {
+        let sandbox = Arc::new(Sandbox::new(
+            sandbox::Settings::new(&Default::default()),
+            crate::events::Emitter::default(),
+        ));
+        let host = Tool::Shell(sandbox.clone(), ShellMode::Host);
+        let contained = Tool::Shell(sandbox, ShellMode::Sandbox);
+        let policies = |policy| BTreeMap::from([("shell".to_string(), policy)]);
+        for (configured, in_sandbox, on_host) in [
+            (None, ToolPolicy::Allow, ToolPolicy::Ask),
+            (Some(ToolPolicy::Allow), ToolPolicy::Allow, ToolPolicy::Ask),
+            (Some(ToolPolicy::Ask), ToolPolicy::Ask, ToolPolicy::Ask),
+            (Some(ToolPolicy::Deny), ToolPolicy::Deny, ToolPolicy::Deny),
+        ] {
+            let registry = Registry::new(vec![], configured.map(policies).unwrap_or_default());
+            assert_eq!((registry.policy(&contained), registry.policy(&host)), (in_sandbox, on_host), "{configured:?}");
+        }
     }
 
     #[test]

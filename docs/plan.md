@@ -28,7 +28,7 @@ src/
 ├─ inference/open_responses.rs
 ├─ tools.rs            Tool, Registry, policies, ToolContext, Interaction
 ├─ tools/{clarify,tasklist,memory,search}.rs
-├─ sandbox.rs          Docker containers, mounts, the shell tool
+├─ sandbox.rs          Docker containers, mounts, the shell tool, host mode
 ├─ engine.rs           Engine, events, broker
 ├─ engine/{turn,compactor,instructions}.rs
 ├─ main.rs             arguments, `kuri models|sandbox`, -p
@@ -77,7 +77,7 @@ providers: { local: { format: "open-responses", baseURL: "http://localhost:8080/
 
 Kuri's `Sandbox.swift` contract stays: one container per conversation, started on the first `shell` call, reused, stopped after `idleMinutes`, recreated when its folders change, no network, folders at `/work` (`SandboxMounts.swift` as is), output capped keeping head and tail (`OutputBuffer`), live output as `toolOutput` events. It runs the `docker` command rather than speaking Docker's API, which needs no dependency and also works with Podman.
 
-- **Status.** `docker version` failing means Docker isn't usable (status `failed`, with the reason); `docker image inspect <image>` failing means `notInstalled`; otherwise `ready`. `kuri sandbox setup` runs `docker pull`. The `shell` tool exists only while the status is `ready`.
+- **Status.** `docker version` failing means Docker isn't usable (status `failed`, with the reason); `docker image inspect <image>` failing means `notInstalled`; otherwise `ready`. `kuri sandbox setup` runs `docker pull`. In the sandbox mode, the `shell` tool exists only while the status is `ready`.
 - **Start.**
   ```
   docker run -d --name kuri-<id> --label kuri.conversation=<id> --label kuri.pid=<engine pid>
@@ -91,6 +91,16 @@ Kuri's `Sandbox.swift` contract stays: one container per conversation, started o
 - **Stop.** `docker rm -f <name>`, for idle stops, folder changes, deletes and shutdown.
 - **Orphans.** No lock, so two engines may run at once. At `Engine::open`, remove only the containers whose `kuri.pid` label names a process that no longer exists.
 - **Default image.** `ghcr.io/haruno19/yakiguri-sandbox:1`, whose contents the instructions describe as Kuri's do.
+
+## Design: host mode
+
+The shell can run on the user's computer instead of the container, for one conversation, when the user says so with `/mode host` (decision 0007).
+
+- **The mode.** `ShellMode::Sandbox` or `Host`, kept in the engine's memory per conversation (`set_shell_mode`, `shell_mode`), never stored: every conversation starts in the sandbox. `/mode` only switches between turns, so an approval always says where its command runs. A conversation not created yet keeps the mode in the session until its first message.
+- **One tool.** `Tool::Shell(sandbox, mode)`: the registry is built per conversation, with the shell in host mode whether or not the sandbox is set up. `shell_spec(mode)` and the instructions describe the mode; in host mode, the instructions list the folders as they are and ask the model to leave read-only ones alone.
+- **Run.** `/bin/sh -c <command>` with kuri's environment and `TERM=dumb`, from the first folder (or the scratch folder), stdin closed, in a process group of its own (`process_group(0)`). The output is gathered as in the sandbox: one buffer, head and tail kept, the timeout on the host.
+- **Kill.** On a timeout, or when Stop drops the command's future, `kill(-group, SIGKILL)`: no group file, since kuri knows the group.
+- **Approval.** On the host the shell's policy is `ask`, unless `config.json` denies it; `allow` there doesn't apply. The approval reads “Allow running `…` on your computer?”.
 
 ## Steps
 

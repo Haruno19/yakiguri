@@ -13,12 +13,12 @@ use crate::core::{Item, Message, ModelRef, Payload, Role};
 use crate::events::{Emitter, EngineEvent, QueuedMessage};
 use crate::inference::{self, Provider};
 use crate::interaction::{Broker, InputRequest, InputResponse, Interaction};
-use crate::sandbox::{self, Sandbox, SandboxStatus, Settings};
+use crate::sandbox::{self, Sandbox, SandboxStatus, Settings, ShellMode};
 use crate::store::{Conversation, ConversationFolder, Memory, MemoryChange, MemorySource, Store};
 use crate::tools::{Registry, Tool};
 use crate::{Error, Result};
 use compactor::Compactor;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -48,6 +48,9 @@ struct State {
     queues: HashMap<Uuid, Vec<QueuedMessage>>,
     /// What providers served when `models()` last asked them.
     discovered: Vec<ModelRef>,
+    /// Conversations the user switched to host mode. Kept in memory only:
+    /// reopened later, a conversation starts in the sandbox again.
+    on_host: HashSet<Uuid>,
 }
 
 /// How a turn starts.
@@ -98,6 +101,7 @@ impl Engine {
                 running: HashMap::new(),
                 queues: HashMap::new(),
                 discovered: Vec::new(),
+                on_host: HashSet::new(),
             }),
         });
         sandbox.reap_orphans().await;
@@ -217,12 +221,39 @@ impl Engine {
 
     /// The tools a turn may use: the built-ins, and the shell once the
     /// sandbox is ready.
-    fn registry(&self) -> Registry {
+    /// The tools a conversation's turn may use. The host needs no image,
+    /// so in host mode the shell is there whether or not the sandbox is.
+    fn registry(&self, conversation_id: Uuid) -> Registry {
         let mut tools = Tool::built_ins();
-        if self.sandbox.status() == SandboxStatus::Ready {
-            tools.push(Tool::Shell(self.sandbox.clone()));
+        match self.shell_mode(conversation_id) {
+            ShellMode::Host => tools.push(Tool::Shell(self.sandbox.clone(), ShellMode::Host)),
+            ShellMode::Sandbox if self.sandbox.status() == SandboxStatus::Ready => {
+                tools.push(Tool::Shell(self.sandbox.clone(), ShellMode::Sandbox))
+            }
+            ShellMode::Sandbox => {}
         }
         Registry::new(tools, self.config().tools)
+    }
+
+    /// Where a conversation's shell commands run (decision 0007).
+    pub fn shell_mode(&self, conversation_id: Uuid) -> ShellMode {
+        if self.lock().on_host.contains(&conversation_id) { ShellMode::Host } else { ShellMode::Sandbox }
+    }
+
+    /// Switches where a conversation's shell commands run, from its next
+    /// turn: a running one keeps the tools it started with. Only the user
+    /// calls this, never a tool.
+    pub fn set_shell_mode(&self, mode: ShellMode, conversation_id: Uuid) {
+        let changed = {
+            let mut state = self.lock();
+            match mode {
+                ShellMode::Host => state.on_host.insert(conversation_id),
+                ShellMode::Sandbox => state.on_host.remove(&conversation_id),
+            }
+        };
+        if changed {
+            self.emitter.emit(EngineEvent::ShellModeChanged { conversation_id, mode });
+        }
     }
 
     // Memory
@@ -272,6 +303,7 @@ impl Engine {
     pub async fn delete(&self, conversation_id: Uuid) -> Result<()> {
         self.cancel(conversation_id);
         self.sandbox.stop(conversation_id).await;
+        self.lock().on_host.remove(&conversation_id);
         let _ = std::fs::remove_dir_all(self.home.scratch_folder(conversation_id));
         self.store.delete_conversation(conversation_id)?;
         self.emitter.emit(EngineEvent::ConversationDeleted(conversation_id));
@@ -444,7 +476,8 @@ impl Engine {
         let folders = self.store.folders(conversation.id)?;
         let mounts = sandbox::plan(&folders, &self.home.scratch_folder(conversation.id));
         let memories = self.store.memories()?;
-        let registry = self.registry();
+        let registry = self.registry(conversation.id);
+        let mode = self.shell_mode(conversation.id);
         let image = Settings::new(&config.sandbox).image;
         let choice = |model: &ModelRef, provider: Provider| {
             let model_config = config.model_config(model);
@@ -456,7 +489,7 @@ impl Engine {
                 max_output_tokens: model_config.and_then(|m| m.max_output_tokens),
                 reasoning_effort: model_config.and_then(|m| m.reasoning_effort.clone()),
                 context_window: config.context_window(model),
-                instructions: instructions::build(conversation, &folders, &mounts, &image, &memories, &tools),
+                instructions: instructions::build(conversation, &folders, &mounts, mode, &image, &memories, &tools),
                 use_tools,
                 provider,
             }
@@ -560,14 +593,22 @@ impl Engine {
         let folders = self.store.folders(conversation_id)?;
         let memories = self.store.memories()?;
         let uses_tools = model.as_ref().and_then(|model| self.provider(model).ok()).is_none_or(|p| p.supports_tools());
-        let tools = if uses_tools { self.registry().specs() } else { Vec::new() };
+        let tools = if uses_tools { self.registry(conversation_id).specs() } else { Vec::new() };
         let names: Vec<String> = tools.iter().map(|spec| spec.name.clone()).collect();
         let mounts = sandbox::plan(&folders, &self.home.scratch_folder(conversation_id));
         let image = Settings::new(&config.sandbox).image;
         let history = turn::history(&items);
         let request = crate::core::InferenceRequest {
             model: model.as_ref().map(|model| model.model.clone()).unwrap_or_default(),
-            instructions: instructions::build(&conversation, &folders, &mounts, &image, &memories, &names),
+            instructions: instructions::build(
+                &conversation,
+                &folders,
+                &mounts,
+                self.shell_mode(conversation_id),
+                &image,
+                &memories,
+                &names,
+            ),
             items: history.clone(),
             tools,
             ..Default::default()

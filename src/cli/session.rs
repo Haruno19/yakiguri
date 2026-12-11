@@ -8,6 +8,7 @@ use super::line_editor::{Action, LineEditor, Prompt};
 use super::terminal::{self, Ending, InputReader, Mode, Stream, Style, Typed, header, tty};
 use kuri::Engine;
 use kuri::core::{InferenceEvent, Item, ModelRef, Payload, Role, StopReason, ToolCall};
+use kuri::sandbox::{SandboxStatus, ShellMode};
 use kuri::events::{EngineEvent, TurnOutcome};
 use kuri::interaction::{ApprovalRequest, InputKind, InputRequest, InputResponse, Question};
 use kuri::store::{Conversation, ConversationFolder};
@@ -46,9 +47,10 @@ const CHAT_ROWS: usize = 15;
 const CHAT_USAGE: &str = "Usage: /chat [ls], /chat open <id>, /chat delete <id>";
 
 /// Name, arguments, what it does: as `/help` lists them.
-const COMMANDS: [(&str, &str, &str); 10] = [
+const COMMANDS: [(&str, &str, &str); 11] = [
     ("/chat", "[ls|open|delete <id>]", "list the conversations, or open or delete one"),
     ("/model", "[provider/model]", "show the models, or switch to one"),
+    ("/mode", "[sandbox|host]", "show where the model's commands run, or switch"),
     ("/folders", "[add|remove <path>]", "show the attached folders, or change them"),
     ("/context", "", "show what fills the context window"),
     ("/shell", "<command>", "run a command in your shell, in this folder"),
@@ -91,6 +93,7 @@ pub struct Session {
     conversation: Option<Conversation>,
     /// For the conversation made on the first message.
     new_model: Option<ModelRef>,
+    new_mode: ShellMode,
     new_folders: Vec<ConversationFolder>,
     notes: Vec<String>,
 
@@ -141,6 +144,7 @@ impl Session {
             shell_running: Arc::new(AtomicBool::new(false)),
             conversation: None,
             new_model: None,
+            new_mode: ShellMode::Sandbox,
             new_folders: Vec::new(),
             notes: Vec::new(),
             running: false,
@@ -298,6 +302,10 @@ impl Session {
             self.notes.extend(note);
         }
         Ok(())
+    }
+
+    fn current_mode(&self) -> ShellMode {
+        self.conversation_id().map_or(self.new_mode, |id| self.engine.shell_mode(id))
     }
 
     fn current_model(&self) -> Option<ModelRef> {
@@ -526,6 +534,7 @@ impl Session {
         if !self.new_folders.is_empty() {
             self.engine.set_folders(self.new_folders.clone(), created.id).await?;
         }
+        self.engine.set_shell_mode(std::mem::take(&mut self.new_mode), created.id);
         let id = created.id;
         self.conversation = Some(created);
         Ok(id)
@@ -762,7 +771,7 @@ impl Session {
                 let line = format!(
                     "{} Allow {}? {}",
                     answer.style("?", &[Style::Yellow]),
-                    describe(approval),
+                    describe(approval, self.engine.shell_mode(approval.conversation_id)),
                     answer.style("[y/N]", &[Style::Dim])
                 );
                 self.request = Some(asked);
@@ -825,9 +834,10 @@ impl Session {
     /// still reach the session while the question waits.
     fn ask_on_tty(&mut self, asked: InputRequest) {
         let engine = self.engine.clone();
+        let mode = engine.shell_mode(asked.conversation_id());
         if !tty::is_available() {
             if let InputKind::Approval(approval) = &asked.kind {
-                self.note(&format!("Declined {}: there's no terminal to ask on.", describe(approval)));
+                self.note(&format!("Declined {}: there's no terminal to ask on.", describe(approval, mode)));
             }
             engine.respond(asked.id, declined(&asked.kind, "(No answer: kuri -p had no terminal to ask on.)"));
             return;
@@ -835,7 +845,7 @@ impl Session {
         tokio::task::spawn_blocking(move || {
             let response = match &asked.kind {
                 InputKind::Approval(approval) => {
-                    let reply = tty::ask(&format!("Allow {}? [y/N] ", describe(approval))).unwrap_or_default();
+                    let reply = tty::ask(&format!("Allow {}? [y/N] ", describe(approval, mode))).unwrap_or_default();
                     InputResponse::Approved(is_yes(reply.trim()))
                 }
                 InputKind::Clarify(clarify) => InputResponse::Answers(
@@ -891,6 +901,7 @@ impl Session {
             "/new" => self.new_conversation(),
             "/chat" => self.chat(argument),
             "/model" => self.model(argument).await,
+            "/mode" => self.mode(argument),
             "/context" => self.context(),
             "/folders" => self.folders(argument).await,
             "/compact" => self.compact().await,
@@ -1012,6 +1023,7 @@ impl Session {
             self.conversation = None;
             self.new_folders = folders;
             self.new_model = conversation.model.clone();
+            self.new_mode = ShellMode::Sandbox;
         }
         self.note(&format!("Deleted “{}”.", commands::title(&conversation)));
         Ok(())
@@ -1021,11 +1033,14 @@ impl Session {
         if self.running {
             return usage("Stop this turn first (Ctrl-C).");
         }
+        // Every conversation starts in the sandbox (decision 0007).
+        let was_on_host = self.current_mode() == ShellMode::Host;
+        self.new_mode = ShellMode::Sandbox;
         if let Some(previous) = self.conversation.take() {
             self.new_folders = self.engine.folders(previous.id)?;
             self.new_model = previous.model;
         }
-        self.note("New conversation.");
+        self.note(if was_on_host { "New conversation, with commands in the sandbox again." } else { "New conversation." });
         Ok(())
     }
 
@@ -1058,6 +1073,49 @@ impl Session {
             self.new_model = Some(model.clone());
         }
         self.note(&format!("Model: {model}"));
+        Ok(())
+    }
+
+    /// Where the model's commands run: only the user switches it, and only
+    /// between turns, so an approval always says where its command runs.
+    fn mode(&mut self, argument: Option<&str>) -> Result<(), Failure> {
+        let current = self.current_mode();
+        let Some(argument) = argument else {
+            let answer = self.answer;
+            self.begin(Block::Activity, answer);
+            for mode in [ShellMode::Sandbox, ShellMode::Host] {
+                let summary = answer.style(&format!("  {}", commands::mode_summary(mode)), &[Style::Dim]);
+                if mode == current {
+                    answer.line(&format!("{}{summary}", answer.style(&format!("● {}", mode.name()), &[Style::Bold])));
+                } else {
+                    answer.line(&format!("{} {}{summary}", answer.style("○", &[Style::Dim]), mode.name()));
+                }
+            }
+            return Ok(());
+        };
+        let Some(mode) = ShellMode::parse(argument) else { return usage("Usage: /mode [sandbox|host]") };
+        if self.running {
+            return usage("Switch when the turn is over, or stop it first (Ctrl-C).");
+        }
+        match self.conversation_id() {
+            Some(id) => self.engine.set_shell_mode(mode, id),
+            None => self.new_mode = mode,
+        }
+        let note = match mode {
+            ShellMode::Host => {
+                let mut note = "Commands run on your computer now, as you and with network access; each one asks first."
+                    .to_string();
+                if self.current_folders()?.iter().any(|folder| folder.read_only) {
+                    note += " Read-only folders aren't protected there.";
+                }
+                note
+            }
+            ShellMode::Sandbox if self.engine.sandbox_status() != SandboxStatus::Ready => {
+                "Commands run in the sandbox now, once it's set up: kuri sandbox setup pulls its image.".into()
+            }
+            ShellMode::Sandbox => "Commands run in the sandbox now.".into(),
+        };
+        self.note(&note);
         Ok(())
     }
 
@@ -1294,11 +1352,12 @@ impl Session {
     }
 }
 
-fn describe(approval: &ApprovalRequest) -> String {
+fn describe(approval: &ApprovalRequest, mode: ShellMode) -> String {
     if approval.tool == "shell"
         && let Some(command) = serde_json::from_str::<Value>(&approval.arguments).ok().and_then(|v| v["command"].as_str().map(String::from))
     {
-        return format!("running `{command}`");
+        let place = if mode == ShellMode::Host { " on your computer" } else { "" };
+        return format!("running `{command}`{place}");
     }
     let mut arguments = approval.arguments.clone();
     if arguments.chars().count() > ARGUMENTS_SHOWN {

@@ -3,7 +3,7 @@
 
 use crate::core::{InferenceEvent, Item, ModelRef, StopReason, ToolCall};
 use crate::interaction::InputRequest;
-use crate::sandbox::SandboxStatus;
+use crate::sandbox::{SandboxStatus, ShellMode};
 use crate::store::{Conversation, ConversationFolder, Turn};
 use crate::tools::ToolOutput;
 use std::sync::{Arc, Mutex};
@@ -43,6 +43,8 @@ pub enum EngineEvent {
     /// Messages waiting for a running turn's next step.
     QueueChanged { conversation_id: Uuid, queue: Vec<QueuedMessage> },
     FoldersChanged { conversation_id: Uuid, folders: Vec<ConversationFolder> },
+    /// The user switched where a conversation's shell commands run.
+    ShellModeChanged { conversation_id: Uuid, mode: ShellMode },
 }
 
 #[derive(Debug, Clone, PartialEq)]

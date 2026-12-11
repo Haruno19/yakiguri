@@ -3,6 +3,7 @@
 mod stub;
 
 use kuri::core::{ModelRef, Payload, Role, StopReason};
+use kuri::sandbox::ShellMode;
 use kuri::events::{EngineEvent, TurnOutcome};
 use kuri::interaction::{InputKind, InputResponse};
 use kuri::store::TurnStatus;
@@ -302,4 +303,44 @@ async fn models_are_declared_or_discovered() {
     all.push(ModelRef::new("stub", "discovered"));
     assert_eq!(engine.models().await, all);
     assert_eq!(engine.known_models(), all);
+}
+
+#[tokio::test]
+async fn host_mode_runs_commands_in_the_folder_after_asking() {
+    let command = serde_json::json!({"command": "pwd"}).to_string();
+    let stub = Stub::start(vec![call("c1", "shell", &command), text("Done.")]).await;
+    // `allow` was written for the sandbox: on the host, commands still ask.
+    let (engine, mut events) = stub.engine(r#"tools: { shell: "allow" },"#).await;
+    let work = std::env::temp_dir().join(format!("kuri-host-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&work).unwrap();
+    let work = work.canonicalize().unwrap();
+    let conversation = engine.new_conversation(None).unwrap();
+    let folder = kuri::store::ConversationFolder { path: work.to_string_lossy().into(), read_only: false };
+    engine.set_folders(vec![folder], conversation.id).await.unwrap();
+
+    // The test sandbox's image is absent, so only host mode has a shell.
+    assert_eq!(engine.shell_mode(conversation.id), ShellMode::Sandbox);
+    engine.set_shell_mode(ShellMode::Host, conversation.id);
+    stub::wait_for(&mut events, |event| {
+        matches!(event, EngineEvent::ShellModeChanged { mode: ShellMode::Host, .. })
+    })
+    .await;
+
+    engine.send("Where are you?", conversation.id).await.unwrap();
+    let EngineEvent::InputRequested(request) =
+        stub::wait_for(&mut events, |event| matches!(event, EngineEvent::InputRequested(_))).await
+    else {
+        unreachable!()
+    };
+    assert!(matches!(&request.kind, InputKind::Approval(approval) if approval.tool == "shell"));
+    engine.respond(request.id, InputResponse::Approved(true));
+    stub::finished(&mut events).await;
+
+    let Payload::ToolResult(result) = &engine.store.items(conversation.id).unwrap()[2].payload else { panic!() };
+    assert_eq!(result.output, format!("Exit code 0.\n{}\n", work.display()));
+    let first = &stub.requests()[0];
+    assert!(first["tools"].as_array().unwrap().iter().any(|tool| tool["name"] == "shell"));
+    let instructions = first["instructions"].as_str().unwrap();
+    assert!(instructions.contains(&format!("on the user's computer, as the user, with their programs and network access, starting in {}.", work.display())));
+    std::fs::remove_dir_all(&work).unwrap();
 }
