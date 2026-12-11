@@ -1,6 +1,6 @@
 [package]
 name = "kuri"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Yakiguri: an experimental, stripped-down, Kuri-flavoured LLM harness for the terminal"
 license = "Apache-2.0"
